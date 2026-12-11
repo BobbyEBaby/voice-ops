@@ -83,8 +83,11 @@ them. Without internet, the game starts as it is. The version shows by the game'
   installed yet? It says so: run `install-voiceops.bat` first.)
 - The start card asks how you want to play. **1 player**: the computer commands Blue, by the same rules as you: it
   sends its soldiers toward yours a few squares at a time, and one that has a soldier of yours in its line of fire
-  halts, takes a moment to aim, and fires. It starts at once and stays on this PC: nothing goes online, and no one can
-  join. (**Change how you play**, on the Battle card, brings the start card back.) **Multiplayer**: another player
+  halts, takes a moment to aim, and fires. It plays in levels: level 1 is at half pace and simple (short goes
+  forward, it only notices a soldier near it, and its soldiers sometimes wander); each round you win is a level up,
+  quicker and smarter (from level 3 two of its soldiers come round a side), to level 9; a round you lose is played
+  again at the same level. The Battle card shows the level. It starts at once and stays on this PC: nothing goes
+  online, and no one can join. (**Change how you play**, on the Battle card, brings the start card back.) **Multiplayer**: another player
   commands Blue, as follows.
 - **To start a match**, choose **Multiplayer**, then press **Start a match**. The **Battle** card (top right) shows your match code, such as `KQFT`, and
   its link, such as `https://voiceops-mine-relay.fly.dev/join/KQFT`: press **Copy** and send the link to the other player

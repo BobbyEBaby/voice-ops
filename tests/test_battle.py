@@ -244,14 +244,27 @@ class TestFight(unittest.TestCase):
                     self.assertEqual(row[11], 0)
 
 
-def alone(seed=1, bare=False):
-    """Orange's player by themself, having chosen 1 player: the computer commands Blue."""
+def alone(seed=1, bare=False, level=1):
+    """Orange's player by themself, having chosen 1 player: the computer commands Blue (at this level, from the start
+    of a fresh round)."""
     m = Match(seed)
     m.set_present(0, True, 0.0)
     order(m, 0, 0.0, {"kind": "bots", "on": True})
+    if level != 1:
+        m.level = level
+        m.setup_round(m.seed)
+        m.round = 1
     if bare:
         open_field(m)
     return m
+
+
+def play_out(m, t, limit=300):
+    """Steps the match till its round is over (or limit seconds have gone); returns the time."""
+    end = t + limit
+    while not m.over and t < end:
+        t = run(m, STEP, t)
+    return t
 
 
 class TestComputer(unittest.TestCase):
@@ -269,9 +282,10 @@ class TestComputer(unittest.TestCase):
     def test_its_soldiers_set_off_toward_the_players_after_a_moment(self):
         m = alone()
         start = [at(m, 1, n) for n in battle.NAMES]
-        t = run(m, battle.BOT_START[0] - 0.2, 0.0)
+        slow = battle.bot_level(1)["slow"]
+        t = run(m, battle.BOT_START[0] * slow - 0.2, 0.0)
         self.assertEqual([at(m, 1, n) for n in battle.NAMES], start)
-        t = run(m, 12, t)
+        t = run(m, 40, t)
         now = [at(m, 1, n) for n in battle.NAMES]
         self.assertTrue(all(a != b for a, b in zip(start, now)))
         ox = m.soldier_of(0, "alpha").x
@@ -279,17 +293,14 @@ class TestComputer(unittest.TestCase):
         self.assertTrue(all(not m.field.solid[y * m.field.w + x] for x, y in now))
 
     def test_it_fires_at_a_soldier_in_its_line_of_fire_after_taking_aim(self):
-        m = alone(bare=True)                              # no cover: the squads start in each other's rows
-        blue = m.soldier_of(1, "alpha")
+        m = alone(bare=True, level=4)                     # no cover: the squads start in each other's rows
+        blue, slow = m.soldier_of(1, "alpha"), battle.bot_level(4)["slow"]
         self.assertEqual(m.line_of_fire(blue, m.standing(0)), "left")
-        t = run(m, battle.BOT_START[0] + battle.BOT_AIM[0] - 0.2, 0.0)
+        t = run(m, (battle.BOT_START[0] + battle.BOT_AIM[0]) * slow - 0.2, 0.0)
         self.assertEqual((m.bolts, len(m.standing(0))), ([], 4))
-        for _ in range(400):                              # till the round is over (20 seconds at most)
-            if m.over:
-                break
-            t = run(m, STEP, t)
+        t = play_out(m, t)
         self.assertEqual((len(m.standing(0)), m.score, m.winner), (0, [0, 1], 1))    # nobody moved out of the way
-        self.assertLess(t, battle.BOT_START[1] + 3 * battle.BOT_AIM[1] + 2)
+        self.assertLess(t, (battle.BOT_START[1] + 3 * battle.BOT_AIM[1]) * slow + 2)
 
     def test_cover_between_them_is_no_line_of_fire(self):
         m = alone(bare=True)
@@ -311,6 +322,61 @@ class TestComputer(unittest.TestCase):
         order(m, 0, 1.0, {"kind": "bots", "on": True})
         self.assertEqual(m.bots, [False, False])
         self.assertIn("The other player is here", [e.get("text") for e in m.state_for(0)["ev"]])
+
+    def test_each_round_the_player_wins_is_a_level_up(self):
+        m = alone(bare=True)
+        self.assertEqual(m.state_for(0)["level"], 1)
+        order(m, 0, 0.0, {"kind": "shoot", "dir": "right", "shots": 2, "who": ["alpha", "charlie"]})
+        t = play_out(m, 0.0)
+        self.assertEqual((m.winner, m.level), (0, 2))
+        t = run(m, battle.NEXT_ROUND_AFTER + 0.2, t)      # the next round, at level 2
+        self.assertEqual((m.round, m.state_for(0)["level"]), (2, 2))
+        t = play_out(m, t)                                # the player does nothing: the computer wins it
+        self.assertEqual((m.winner, m.level, m.score), (1, 2, [1, 1]))                # ... and it's played again at 2
+        m.level = battle.LEVEL_MAX
+        t = run(m, battle.NEXT_ROUND_AFTER + 0.2, t)
+        open_field(m)
+        order(m, 0, t, {"kind": "shoot", "dir": "right", "shots": 2, "who": ["alpha", "charlie"]})
+        t = play_out(m, t)
+        self.assertEqual((m.winner, m.level), (0, battle.LEVEL_MAX))                  # no level past the last
+        order(m, 0, t, {"kind": "bots", "on": False})
+        order(m, 0, t, {"kind": "bots", "on": True})
+        self.assertEqual(m.level, 1)                      # a new match starts at level 1
+
+    def test_no_levels_between_two_players(self):
+        m = both_here()
+        order(m, 0, 0.0, {"kind": "shoot", "dir": "right", "shots": 2, "who": ["alpha", "charlie"]})
+        play_out(m, 0.0)
+        self.assertEqual((m.winner, m.level), (0, 1))
+        self.assertEqual(m.pace(m.soldier_of(1, "alpha")), battle.SPEEDS[m.speed])
+
+    def test_level_1_is_at_half_the_pace_of_level_3_and_simpler(self):
+        one, three = battle.bot_level(1), battle.bot_level(3)
+        self.assertEqual((one["slow"], three["slow"]), (2.0, 1.0))
+        self.assertEqual((one["flank"], three["flank"], one["stray"] > 0, three["stray"]), (False, True, True, 0.0))
+        self.assertLess(one["sees"], three["sees"])
+        slows = [battle.bot_level(n)["slow"] for n in range(1, battle.LEVEL_MAX + 1)]
+        self.assertEqual(slows, sorted(slows, reverse=True))                           # quicker at every level
+        self.assertEqual(len(set(slows)), battle.LEVEL_MAX)
+        m = alone(bare=True)
+        blue = m.soldier_of(1, "alpha")
+        self.assertEqual(m.pace(blue), battle.SPEEDS[m.speed] / 2)                     # its soldiers walk at half speed
+        self.assertEqual(m.pace(m.soldier_of(0, "alpha")), battle.SPEEDS[m.speed])    # the player's as ever
+        self.assertIsNone(m.line_of_fire(blue, m.standing(0), one["sees"]))            # too far off for it to notice
+        m.level = battle.LEVEL_MAX
+        self.assertEqual(m.pace(blue), battle.SPEEDS[m.speed])                         # never faster than a player's
+
+    def test_a_higher_level_wins_sooner(self):
+        def took(level):                                  # against a squad that never moves, on the same battlefields
+            total = 0.0
+            for seed in (1, 2, 3):
+                m = alone(seed, level=level)
+                total += play_out(m, 0.0)
+                self.assertEqual(m.winner, 1)
+            return total
+        a, b, c = took(1), took(3), took(6)
+        self.assertGreater(a, b * 1.5)
+        self.assertGreater(b, c * 1.2)
 
     def test_switched_off_the_squad_stands_again(self):
         m = alone()

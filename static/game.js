@@ -114,6 +114,7 @@ const G = {
   net: "off",             // the line to the match server: connecting, in, lost, hostgone, nomatch, full, version, error
   netWhy: "",
   wasIn: false,           // the other player's page: it has been in the match
+  level: 1,               // 1 player: the computer's level
 };
 
 /** A squad's soldiers still in the fight. */
@@ -154,6 +155,7 @@ function showRoundOver() {
     `<p class="big">${scoreHtml()}</p>` +
     `<p>${draw ? "Both squads are down" : `${TEAMS[G.winner].label} took out the whole ${TEAMS[1 - G.winner].label} squad`}` +
     ` in ${(G.finalTime || 0).toFixed(1)} s</p>` +
+    (MODE === "bots" && !draw ? `<p>${won ? `Next: level ${G.level}` : `Level ${G.level} again`}</p>` : "") +
     `<p id="countdown">Next round in ${NEXT_ROUND_AFTER}…</p>`;
   ui.banner.hidden = false;
 }
@@ -220,6 +222,10 @@ function applyState(st) {
   G.t = st.t;
   G.speed = st.speed;
   G.asleep = st.asleep;
+  if ((st.level || 1) !== G.level) {                 // 1 player: the computer's level, on the Battle card
+    G.level = st.level || 1;
+    showMatch();
+  }
   const focus = st.focus.map((n, team) => (n ? soldierOf(team, n) : null));
   G.focus = focus.map((m, team) => (team === MY && now < G.focusHold ? G.focus[team] : m));
   if (G.over && !wasOver) {
@@ -396,8 +402,9 @@ function showMatch() {
     ui.match.textContent = "Connecting…";
   } else if (MODE === "bots") {                      // 1 player: no one to wait for
     ui.match.innerHTML = G.net !== "in" ? esc(netText()) || "Connecting…"
-      : 'You against the computer: it commands <b class="t1">Blue</b>, on the right. You are ' +
-        '<b class="t0">Orange</b>, on the left. <a href="/">Change how you play</a>';
+      : `You against the computer, <b>level ${G.level}</b>: it commands <b class="t1">Blue</b>, on the right. You are ` +
+        '<b class="t0">Orange</b>, on the left. Each round you win, it gets quicker and smarter. ' +
+        '<a href="/">Change how you play</a>';
   } else if (ROLE === "host" && G.online) {
     const link = joinLink();
     ui.match.innerHTML = G.peer && G.net === "in" ? both

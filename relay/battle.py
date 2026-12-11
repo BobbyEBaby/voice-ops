@@ -35,12 +35,33 @@ ORDER_KINDS = {"move", "shoot", "stop", "undo", "restart", "new", "hint", "faste
 # 1 player: the computer commands the other squad, by the same rules as a player (its soldiers move and fire only as
 # it tells them, and one hit takes one out). It sends each soldier a few squares at a time toward the player's squad,
 # and when one of theirs is in a soldier's line of fire (its row or column, no cover between), that soldier halts,
-# takes a moment to aim, and fires. The times are a player's: about as long as saying an order takes.
+# takes a moment to aim, and fires. The times below are its pace at level 3: about as long as saying an order takes.
 BOT_START = (4.0, 6.0)                 # seconds into a round before each of its soldiers sets off
-BOT_BOUND = 4                          # squares a soldier goes at a time
-BOT_PAUSE = (1.2, 2.6)                 # seconds it waits between those
+BOT_PAUSE = (1.2, 2.6)                 # seconds it waits between one go forward and the next
 BOT_AIM = (1.4, 2.6)                   # seconds from having a soldier in its line of fire to its shot
 BOT_LOOK = 0.15                        # seconds between a soldier's looks round
+# Its level: 1 at the start of a match, one more for each round the player wins (a round lost is played again at the
+# same level), LEVEL_MAX at most. Level 1 is at half pace and simple; each level is quicker and knows more.
+#   slow: its times (above) take this many times as long, and its soldiers walk that much slower (never faster than
+#         a player's)
+#   bound: squares a soldier goes at a time            sees: how far along its row or column it notices a soldier
+#   flank: two of its soldiers come round a side       stray: how often a soldier wanders off its way instead
+LEVEL_MAX = 9
+BOT_LEVELS = [
+    {"slow": 2.0, "bound": 2, "sees": 8, "flank": False, "stray": 0.3},      # level 1: half the pace of level 3
+    {"slow": 1.5, "bound": 3, "sees": 12, "flank": False, "stray": 0.15},
+    {"slow": 1.0, "bound": 4, "sees": 18, "flank": True, "stray": 0.0},
+    {"slow": 0.85, "bound": 4, "sees": 99, "flank": True, "stray": 0.0},
+    {"slow": 0.7, "bound": 5, "sees": 99, "flank": True, "stray": 0.0},
+    {"slow": 0.6, "bound": 6, "sees": 99, "flank": True, "stray": 0.0},
+    {"slow": 0.5, "bound": 6, "sees": 99, "flank": True, "stray": 0.0},
+    {"slow": 0.42, "bound": 6, "sees": 99, "flank": True, "stray": 0.0},
+    {"slow": 0.35, "bound": 6, "sees": 99, "flank": True, "stray": 0.0},     # level 9: a shot well inside a second
+]
+
+
+def bot_level(level):
+    return BOT_LEVELS[max(1, min(LEVEL_MAX, level)) - 1]
 DIR_WORDS = set(DIR_NAMES) | {"forward", "back", "same"}
 
 # What the soldiers say (their speech bubbles here; each player's own Voice Ops plays line i of a kind in the squad's
@@ -333,6 +354,7 @@ class Match:
         self.rng = random.Random(seed)
         self.present = [False, False]
         self.bots = [False, False]   # a squad the computer commands: the other squad's player is playing by themself
+        self.level = 1               # ... and how well it does (see BOT_LEVELS)
         self.outbox = [[], []]       # each player's sounds, sparks, lines and notes, till their next state
         self.now = 0.0
         self.last_step = None
@@ -382,7 +404,7 @@ class Match:
             sx, sy = self.field.starts[team]
             self.squad += [Soldier(team, name, sx + at[0], sy + at[1]) for name, _, at in SQUAD]
         for m in self.squad:
-            m.bot_at = self.now + self.rng.uniform(*BOT_START)
+            m.bot_at = self.now + self.rng.uniform(*BOT_START) * bot_level(self.level)["slow"]
         self.focus = [self.soldier_of(0, "alpha"), self.soldier_of(1, "alpha")]
         self.t0 = self.final_time = None
         self.round += 1
@@ -395,7 +417,7 @@ class Match:
     def new_match(self, now):
         """A new match (the other player has just joined): 0 - 0, round 1, a fresh battlefield."""
         self.now = now
-        self.score, self.round, self.asleep = [0, 0], 0, [False, False]
+        self.score, self.round, self.asleep, self.level = [0, 0], 0, [False, False], 1
         self.setup_round(self.new_seed())
         for team in (0, 1):
             self.bot_says("hello", True, self.key_soldier(team))
@@ -723,7 +745,7 @@ class Match:
                     self.think(m)
                     if not m.moving:
                         break
-                speed = REWIND_SPEED if m.current and m.current.get("rewind") else SPEEDS[self.speed]
+                speed = REWIND_SPEED if m.current and m.current.get("rewind") else self.pace(m)
                 need = (1 - m.t) / speed
                 if budget >= need:
                     budget -= need
@@ -817,6 +839,8 @@ class Match:
         self.over_at = self.now
         if self.winner >= 0:
             self.score[self.winner] += 1
+            if self.bots[1 - self.winner]:       # the player beat the computer: the next round is a level up
+                self.level = min(LEVEL_MAX, self.level + 1)
         for m in self.squad:
             m.queue, m.shot_queue = [], []
             if m.current:
@@ -828,9 +852,13 @@ class Match:
             self.bot_says("win", True, up[0] if up else None)
 
     # -- the computer's squad --
-    def line_of_fire(self, m, foes):
-        """The way soldier m fires to hit one of these: the nearest in its row or column with no cover between, or on
-        its own square. None if there is none."""
+    def pace(self, m):
+        """How fast soldier m walks, in squares a second: the match's speed, slower for the computer's at a low level."""
+        return SPEEDS[self.speed] / max(1.0, bot_level(self.level)["slow"]) if self.bots[m.team] else SPEEDS[self.speed]
+
+    def line_of_fire(self, m, foes, reach=99):
+        """The way soldier m fires to hit one of these: the nearest in its row or column with no cover between (and not
+        more than reach squares off), or on its own square. None if there is none."""
         x, y = half_up(m.rx), half_up(m.ry)
         best = None
         for o in foes:
@@ -841,24 +869,25 @@ class Match:
                 continue
             d = ("down" if oy > y else "up") if ox == x else ("right" if ox > x else "left")
             n = abs(ox - x) + abs(oy - y)
-            if (best is None or n < best[0]) and all(self.field.is_open(x + DX[d] * k, y + DY[d] * k, d) for k in range(n)):
+            if n <= reach and (best is None or n < best[0]) and all(self.field.is_open(x + DX[d] * k, y + DY[d] * k, d) for k in range(n)):
                 best = (n, d)
         return best[1] if best else None
 
     def bot_think(self, m, foes):
         """What the computer has soldier m do now. One of the other squad in its line of fire: it halts, aims and fires.
         Else, standing with nothing to do: a few squares along the shortest way to one of them, then a wait."""
-        now, rng = self.now, self.rng
-        m.bot_at = now + BOT_LOOK
-        d = self.line_of_fire(m, foes)
+        now, rng, lv = self.now, self.rng, bot_level(self.level)
+        slow = lv["slow"]
+        m.bot_at = now + BOT_LOOK * slow
+        d = self.line_of_fire(m, foes, lv["sees"])
         if d:
             if m.current or m.queue:
                 self.stop_soldier(m)
             if not m.bot_aim or m.bot_aim[0] != d:
-                m.bot_aim = (d, now + rng.uniform(*BOT_AIM))
+                m.bot_aim = (d, now + rng.uniform(*BOT_AIM) * slow)
             elif now >= m.bot_aim[1] and not m.moving and not m.shot_queue:
                 self.shoot(m, {"dir": d, "shots": 1})
-                m.bot_aim = (d, now + rng.uniform(*BOT_AIM))          # as long again before its next
+                m.bot_aim = (d, now + rng.uniform(*BOT_AIM) * slow)   # as long again before its next
             return
         m.bot_aim = None
         if m.moving or m.current or m.queue or now < m.bot_go:
@@ -866,12 +895,19 @@ class Match:
         # the ways to each of them, shortest first: Alpha and Charlie go for the nearest, Bravo and Delta for the next.
         # Alpha and Delta go straight at theirs; Bravo and Charlie come round a side, to a square a few along its column
         f, i = self.field, NAMES.index(m.name)
+        if rng.random() < lv["stray"]:              # a low level: now and then it wanders a square or two instead
+            open_ = [d for d in DIR_NAMES if f.is_open(m.x, m.y, d)]
+            if open_:
+                m.queue.append({"kind": "move", "dir": rng.choice(open_), "steps": rng.randint(1, 2), "far": False,
+                                "who": [m.name]})
+                m.bot_go = now + 2 / self.pace(m) + rng.uniform(*BOT_PAUSE) * slow
+                return
         ways = sorted(((p, o) for p, o in ((f.path_to(m.x, m.y, half_up(o.rx), half_up(o.ry)), o) for o in foes) if p),
                       key=lambda w: len(w[0]))
         if not ways:
             return
         path, o = ways[i % 2 % len(ways)]
-        if i in (1, 2):
+        if lv["flank"] and i in (1, 2):
             ox, oy = half_up(o.rx), half_up(o.ry)
             for k in (5, 4, 6, 3):
                 y = oy + (k if i == 1 else -k)
@@ -883,10 +919,10 @@ class Match:
         def way(i):
             return next(d for d in DIR_NAMES if cells[i][0] + DX[d] == cells[i + 1][0] and cells[i][1] + DY[d] == cells[i + 1][1])
         d, n = way(0), 1
-        while n < min(len(path), BOT_BOUND) and way(n) == d:
+        while n < min(len(path), lv["bound"]) and way(n) == d:
             n += 1
         m.queue.append({"kind": "move", "dir": d, "steps": n, "far": False, "who": [m.name]})
-        m.bot_go = now + n / SPEEDS[self.speed] + rng.uniform(*BOT_PAUSE)
+        m.bot_go = now + n / self.pace(m) + rng.uniform(*BOT_PAUSE) * slow
 
     def run_bots(self):
         if self.over:
@@ -931,7 +967,7 @@ class Match:
                "winner": self.winner,
                "next": max(0, math.ceil(NEXT_ROUND_AFTER - (now - self.over_at))) if self.over else 0,
                "t": r2(self.elapsed()), "speed": self.speed, "asleep": self.asleep, "present": self.present,
-               "bots": self.bots,
+               "bots": self.bots, "level": self.level,
                "focus": [m.name if m else None for m in self.focus], "sq": sq,
                "bolts": [[b["sx"], b["sy"], b["dir"], r2(b["d"]), r2(b["end"]), b["by"].team] for b in self.bolts],
                "ev": self.outbox[team]}
