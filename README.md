@@ -81,16 +81,14 @@ them. Without internet, the game starts as it is. The version shows by the game'
 
 - Double-click `start-voicemaze.bat`. The game's window opens; allow the microphone the first time it asks. (Not
   installed yet? It says so: run `install-voiceops.bat` first.)
-- The start card asks how you want to play. **Against the computer**: bots drive Blue, which roams the battlefield
-  and fights your soldiers wherever it meets them. **One player**: you're on your own, and Blue just stands there, to
-  practise on. Both start at once and stay on this PC: nothing goes online, and no one can join. (The Battle card
-  switches between the two, **Play against bots** and **Stop the bots**; **Change how you play** brings the start card
-  back.) **Multiplayer**: another player commands Blue, as follows.
+- The start card asks how you want to play. **1 player**: the computer commands Blue, by the same rules as you: it
+  sends its soldiers toward yours a few squares at a time, and one that has a soldier of yours in its line of fire
+  halts, takes a moment to aim, and fires. It starts at once and stays on this PC: nothing goes online, and no one can
+  join. (**Change how you play**, on the Battle card, brings the start card back.) **Multiplayer**: another player
+  commands Blue, as follows.
 - **To start a match**, choose **Multiplayer**, then press **Start a match**. The **Battle** card (top right) shows your match code, such as `KQFT`, and
   its link, such as `https://voiceops-mine-relay.fly.dev/join/KQFT`: press **Copy** and send the link to the other player
-  (or just tell them the code). Till they join, Blue just stands there, and you can practise on it, or press **Play
-  against bots** on the Battle card: then Blue roams the battlefield by itself and fights your soldiers wherever it
-  meets them, as yours fight by themselves (**Stop the bots** to go back). The bots stop when the other player joins.
+  (or just tell them the code). Till they join, Blue just stands there, and you can practise on it.
 - **To join one**, click the other player's link and press **Open Voice Ops and join**; allow it when the browser asks
   whether to open Voice Ops. Your Voice Ops starts in their match (or, if it's open, goes there), and you press **Join
   the battle**. The link's page says how to get Voice Ops if you haven't yet. Or choose **Multiplayer** and type their code on the start card
@@ -116,27 +114,18 @@ Bravo, down one"), and "squad" or "everyone" is all four. Call a name and pause 
 ahead": the order said in the next four seconds is for it.
 
 Each soldier you give an order, by voice or by typing, answers on the radio: the first one named says what it's doing
-("Roger, moving two meters.", "Roger, firing!", "Roger, holding." to a stop, "Roger, taking cover.", "Roger, on my way."
-to a run or several moves),
+("Roger, moving two meters.", "Roger, firing!", "Roger, holding." to a stop, "Roger, on my way." to a run or several moves),
 and the rest of a group follow one after another ("Copy!", "Roger that!"). The keys get no answer, so tapping them
 doesn't set the squad chattering. Your microphone hears the answers too; the game takes them back out of what it
 hears, and none has a name or a way in it, so an answer can't move anyone.
 
 | Say | The soldiers named |
 | --- | --- |
-| "Alpha, left three meters", "Bravo, up 12 m", "Charlie, down twenty-five metres", "Delta, right 5" | to the square that many meters that way, going round anything in the way (when that square is cover, to the nearest open square to it; boxed in, it says "Blocked!") |
-| "Alpha, east ten", "Bravo, north 3", "Charlie, shoot west" | north, east, south and west are fixed on the battlefield, whichever way the camera turns: the letters N, E, S and W round its edges show them (north in gold, also on the compass at the bottom left) |
-| "Alpha, take cover", "Bravo, east ten and take cover", "Squad, get behind cover", "Delta, run to cover", "Charlie, hide" | to the nearest open square next to cover (at most 12 meters' walk), after any moves queued before it, going round what's in the way. It picks, if it can, a square with the cover between it and the nearest soldier of the other squad, even a few meters further. Each soldier gets its own square. "Undo" walks it back |
-| "Alpha, search and destroy", "Squad, patrol", "Bravo, go hunting", "Charlie, sweep the map" | a patrol: it goes through the battlefield by itself, slowly (half pace), a few meters at a time, stopping to look round, toward the zones your squad hasn't been in lately (nearest first, leaning toward the enemy's side), and fights whatever it finds, then patrols on. Soldiers on patrol go in pairs, Bravo with Alpha and Delta with Charlie (alone if the other isn't on patrol), and the pairs search different zones. It waits its turn like cover ("east ten, then search and destroy"); its next move, cover, watch, stop or undo ends it (a shot doesn't). The Squad card says "search & destroy" |
-| "Alpha, watch north", "Bravo, face east", "Charlie, look left", "Delta, turn to the south", "Alpha, watch your back" | turn that way where it stands: it sees what's that way (see Seeing, below), and holds there |
+| "Alpha, left three meters", "Bravo, up 12 m", "Charlie, down twenty-five metres", "Delta, right 5" | move exactly that many meters, in a straight line (stopping early at cover, the edge or another order) |
 | "Alpha, left two, then up four", "Bravo, right three up one" | queue them, one after the other |
 | "Alpha right two, Charlie up one", "Alpha and Bravo, down one", "Squad, up two" | orders for several at once |
 | "right three", "Alpha, right", "Alpha, right left", "all the way down", "forward", "again", "two more" | nothing. A soldier moves only when named, with left, right, up or down **and** a number of meters, so a stray word doesn't send anyone off. Name a soldier and a way without a number and it asks "How many meters?" |
 | "Delta, shoot left", "Bravo, shoot up", "Squad, fire down" … | fire straight that way, at once (moves queued meanwhile carry on), until the shot hits cover or a soldier of the other squad. A shot needs a name too |
-| "Artillery, shoot 20 east and 10 north", "Artillery, shoot 15 west", "Artillery, fire at 30 right and 4 up" | your squad's artillery piece (its fifth unit; key 5; it also answers to "Echo", or just "E": "Echo, shoot east") shells the square that many meters from where it stands, anywhere on the battlefield, over cover. It loads for 6 seconds (the barrel comes up, the ring round it fills), fires, and fires again every 6 seconds, 5 shells in all. A shell hits its square and the four beside it (above, below, left and right): an enemy on its square is out, one on the four takes a hit (never your own). |
-| "Artillery, shoot east", "Artillery, fire left" | no number: it shells a square that way, as far as chance has it |
-| "Artillery, east" | it moves one square at a time, slowly, whatever number is said. Once its guns are firing it takes no order (no move, no "stop", no new target) until its fifth shell is away, and says so. It has no rifle, takes three hits like a soldier, is not part of "Squad", and its squad fights on while it stands. Idle for 30 seconds it asks: "Artillery waiting for orders, sir." |
-| (the artillery arrives late) | it isn't on the battlefield when a round starts: it comes 15 seconds after Go, and till then it can't be seen or hit and takes no order ("Artillery still inbound, sir"). Arriving, it fires its first five shells by itself at a square near the middle of the battlefield; when the fifth is away it waits for orders |
 | "Alpha, shoot", "Alpha, shoot twice", "Alpha, shoot again" | fire the way that soldier faces (standing still, it turns to fire), or the way it last fired |
 | "stop", "wait", "no no no" | with no name, your whole squad stops at the next meter and forgets its orders; "Charlie, stop" stops only Charlie |
 | "undo", "oops" | goes back to where the last move started: "Bravo, undo" for Bravo, "undo" alone for the soldier you spoke to last |
@@ -157,39 +146,17 @@ compass at the bottom left of the battlefield shows which way each word sends a 
 goes by ways on the battlefield: your game turns what you said into them as it sends an order, so the other player's
 camera makes no difference to yours.)
 
-**The battlefield.** 80 meters by 52, in one-meter squares, checkered so they're easy to count, and a fresh one each
+**The battlefield.** 40 meters by 26, in one-meter squares, checkered so they're easy to count, and a fresh one each
 round. About
 a fifth of it is cover: buildings, sandbag walls and nests, crates, barrels, concrete barriers, trees and burnt-out
 tanks. Nothing walks or shoots through cover, and there is always a way round it. Orange lands in its zone in the middle
 of the left edge, Blue in the middle of the right.
 
-**Orders first.** Each round opens with 3 seconds to give orders: a bar at the top counts them down. The squads
-stand still meanwhile; moves wait in each soldier's queue (the Squad card shows them; "undo" takes back the last one),
-shots wait to be fired, and everything starts at **Go!** Press **Ready** to start sooner: once every player in the
-match has, the round starts at once. The clock starts at Go.
-
-**Seeing.** Each soldier sees what's in front of it: a cone 100 degrees wide and 14 meters long, the way it faces,
-and the squares right round it, never through cover. You see the other squad's soldiers only while one of yours sees
-them; the rest of the battlefield is under fog, and where one was last seen is marked a moment (a dashed ring and a
-"?"). A soldier faces the way it last went, or fired; "watch" turns it. The match server sends each player only the
-soldiers theirs see, so nothing on your PC knows where the others are.
-
-**The fight.** A shot flies on until it hits cover, the edge of the field or a soldier of the other squad. A shot you
-order ("shoot left") flies straight along the row or column; the shots your soldiers fire by themselves go straight at
-their target, at any angle, a few degrees off (twice that on the move).
-Every soldier has 3 hitpoints, shown as bars over its head and on the Squad card (red on its last): each hit takes one,
-and the third takes it out for the rest of the round (it lies there, faded, crossed out on the Squad card). Shots pass
-through your own soldiers. When a squad is down, the other wins the round; the score shows at the top (Orange – Blue),
-and the next round starts on a fresh battlefield five seconds later.
-
-**Your soldiers' own sense.** You tell your soldiers where to go; they fight by themselves, as soldiers would. A
-soldier fires at the nearest soldier of the other squad it sees, once it has taken aim (just over half a second), and
-keeps firing, on the move too, wherever its orders take it. It keeps its eyes on that one while nothing is between them,
-even walking away, so you keep seeing it too. Hit, it turns toward the shot. Standing in the open with no orders, it
-takes cover by itself after two seconds, and at once when it's hit; in cover it looks out along the longest clear line,
-toward the other squad's side if it can. A soldier told to stop, or to watch a way, holds where it is until its next
-move (unless it's hit). On search and destroy, it stops to fight what it finds (taking cover if it's hit), goes after
-one it loses sight of, and patrols on. Your orders always come first.
+**The fight.** A shot flies straight on until it hits cover, the edge of the field or a soldier of the other squad,
+and one hit takes that soldier out for the rest of the round (it lies there, faded, crossed out on the Squad card).
+Shots pass through your own soldiers. When a squad is down, the other wins the round; the score shows at the top
+(Orange – Blue), and the next round starts on a fresh battlefield five seconds later. The clock starts at the first
+order.
 
 The **Squad** card on the right shows your soldiers and their orders: the one under way first, then those queued. The
 one you spoke to last is outlined in your squad's colour.
@@ -254,7 +221,7 @@ Put a `local.json` next to `voicemaze.py` to change these:
 
 ### The squad's voice
 
-The squad's 75 lines (32 of them answers to orders) are recorded in `voice\`: a man's voice, clipped radio talk ("In
+The squad's 73 lines (30 of them answers to orders) are recorded in `voice\`: a man's voice, clipped radio talk ("In
 position.", "Contact!", "Target hit!", "I'm hit!"). Each soldier is played a little higher or lower than the others,
 and every line comes over a field radio: a burst of static as the soldier keys it, the voice narrow and a little
 crackly with a hiss under it, and the squelch tail as they let go.
@@ -271,9 +238,8 @@ on the graphics card):
 
 `--missing` records only the lines that have no recording yet (new or changed ones), close to the pitch of the others,
 and keeps the rest just as they are. `--voice af_heart` takes the character of another Kokoro voice for this run only.
-To keep the voice gentle, the model
-reads each "!" as "." (the speech bubble still shows "!"), the sharpest highs are taken down a little, and the lines
-are a little quieter than Kokoro's. The tool makes three takes of each line, has Whisper check that each one says the
+The model is given each line as it is ("Incoming!" said sharply), the sharpest highs are taken down a little, and the
+lines are about as loud as Kokoro's. The tool makes three takes of each line, has Whisper check that each one says the
 line, and keeps the one closest to the voice's usual pitch, so the lines sound like one speaker. A game that is
 already running keeps its old lines until it restarts.
 

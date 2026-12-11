@@ -1,6 +1,8 @@
 # Versions of this game
 
-This folder is the branch `robert`: the game from where it left `main` (commit `e88da82`), plus its own changes.
+This folder is the branch `robert`. Since `robert-v7` it is the original game (the branch `original`: the game of
+8 December 2026 with the field-radio voice) plus its own changes; before that it was the main game from where it
+left `main` (commit `e88da82`) plus its own changes.
 Each state that is played gets a tag, `robert-v1`, `robert-v2`, and a line here. Both players need the same version,
 and the online match server must run it too.
 
@@ -12,6 +14,7 @@ and the online match server must run it too.
 | `robert-v4` | 2026-12-10 | The artillery also answers to "Echo" and to "E"; its marker on the map shows E. | no change (the order parser and the page only): as `robert-v2` |
 | `robert-v5` | 2026-12-10 | Push to talk is on at every start. The time to give orders before a round is 3 seconds, not 30. | yes, 2026-12-10 |
 | `robert-v6` | 2026-12-10 | Soldiers drawn as in the original again (the stockier redraw taken out). Seen from far, each soldier's letter is a bigger badge over its head. | no change (the page only): as `robert-v5` |
+| `robert-v7` | 2026-12-10 | Everything as in the original again (40 by 26 battlefield, no fog, one hit takes a soldier out, no artillery, no time to give orders, soldiers move and fire only on orders), keeping the field-radio voice, push to talk (on at start) and the start card's choice: 1 player (the computer commands Blue, new for these rules) or multiplayer. The choice of playing with no opponent is gone. | yes, 2026-12-10 |
 
 ## The match server
 

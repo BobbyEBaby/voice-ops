@@ -137,7 +137,6 @@ aside {
 .mic-btn.hearing { background: #1e3b4f; border-color: var(--hear); color: var(--hear); box-shadow: 0 0 0 6px rgba(124, 196, 255, 0.18); }
 .mic-btn.thinking { border-color: var(--star); color: var(--star); }
 .mic-text { flex: 1; min-width: 0; }
-.member .aka { margin-left: 6px; font-size: 11px; font-weight: 500; color: var(--muted); }
 .ptt-btn {
   margin-top: 9px;
   padding: 3px 10px;
@@ -220,20 +219,6 @@ button {
   pointer-events: none;
 }
 #banner h2 { margin: 0 0 6px; font-size: 28px; color: var(--go); }
-/* the time to give orders at the start of a round: a bar at the top of the battlefield */
-.plan {
-  position: absolute; left: 50%; top: 14px; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 14px; white-space: nowrap;
-  background: rgba(27, 30, 58, 0.94); border: 1px solid var(--go); border-radius: 999px;
-  padding: 7px 8px 7px 20px; font-weight: 600; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-}
-.plan[hidden] { display: none; }
-.plan .secs { color: var(--go); font-variant-numeric: tabular-nums; }
-.plan button {
-  border: none; border-radius: 999px; padding: 6px 18px; background: var(--go); color: #10131f;
-  font: inherit; font-weight: 700; cursor: pointer;
-}
-.plan button[hidden] { display: none; }
 #banner.bad { border-color: var(--warn); }
 #banner.bad h2 { color: var(--warn); }
 #banner p { margin: 4px 0; color: var(--muted); }
@@ -275,7 +260,7 @@ button {
   font-weight: 700;
 }
 #startBtn:hover { filter: brightness(1.08); }
-/* the three ways to play */
+/* the ways to play */
 .modes { display: grid; gap: 10px; margin-top: 18px; }
 .modes button {
   background: var(--panel-2);
@@ -317,11 +302,7 @@ button.link {
   display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px;
   padding: 5px 8px; border-radius: 10px; border: 1px solid transparent; background: rgba(255, 255, 255, 0.03);
 }
-.member .who { font-weight: 700; display: flex; flex-direction: column; gap: 3px; }
-.member .hp { display: flex; gap: 3px; }                  /* hitpoints: one bar each */
-.member .hp i { width: 12px; height: 4px; border-radius: 2px; background: #7ee081; }
-.member .hp.low i { background: #ff5d6c; }
-.member .hp i.gone { background: rgba(255, 255, 255, 0.12); }
+.member .who { font-weight: 700; }
 .member .acts { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .member .acts .chip { font-size: 12px; padding: 2px 7px; }
 .member.focus { border-color: rgba(255, 138, 92, 0.7); background: rgba(255, 138, 92, 0.08); }

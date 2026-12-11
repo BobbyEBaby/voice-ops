@@ -25,8 +25,8 @@ class Parse(unittest.TestCase):
     def test_single_directions(self):
         self.check([
             ("Left.", "left"), ("Right!", "right"), ("Up.", "up"), ("Down", "down"),
-            ("Go left.", "left"), ("Turn right.", "face-right"), ("Head north.", "north"), ("South", "south"),
-            ("west", "west"), ("East.", "east"), ("Forward.", "forward"), ("Go straight.", "forward"),
+            ("Go left.", "left"), ("Turn right.", "right"), ("Head north.", "up"), ("South", "down"),
+            ("west", "left"), ("East.", "right"), ("Forward.", "forward"), ("Go straight.", "forward"),
             ("Backwards.", "back"), ("Turn around.", "back"), ("Go back.", "back"), ("Back up.", "back"),
             ("Keep going.", "forward"), ("Go!", "forward"), ("Continue.", "forward"),
             ("Move to the left.", "left"), ("Go to the right please.", "right"),
@@ -41,7 +41,7 @@ class Parse(unittest.TestCase):
             ("Go up two squares.", "up2"), ("Down twice.", "down2"), ("Right, 4.", "right4"),
             ("Left to.", "left2"), ("Up for.", "up4"), ("Take a step right.", "right1"), ("Step up.", "up1"),
             ("One step down.", "down1"), ("Move left a bit.", "left1"), ("Five more", "same5"),
-            ("Left 100.", "left90"),
+            ("Left 100.", "left40"),
             # Whisper's comma between a direction and its number (heard in real play)
             ("Right, too.", "right2"), ("Right, to.", "right2"), ("Left, for.", "left4"), ("Up, two.", "up2"),
             ("Right, seven.", "right7"), ("Right, to the wall.", "right!"), ("Down at two.", "down2"),
@@ -95,7 +95,7 @@ class Parse(unittest.TestCase):
             ("And then you're supposed to go to the gym with me too, remember?", ""),
             ("Can you hear the audio coming from me?", ""), ("Audio is terrible.", ""),
             ("I can't stop thinking about it.", ""), ("Can you help me with the dishes?", ""),
-            ("Move south, two squares.", "south2"), ("Do it again.", "again"), ("I need a hint.", "hint"),
+            ("Move south, two squares.", "down2"), ("Do it again.", "again"), ("I need a hint.", "hint"),
             ("Let's try a new maze.", "new"), ("Please undo that.", "undo"), ("Go up there.", "up"),
             ("Keep going to the end.", "forward!"), ("I'm going to go left.", "left"),
             ("Go up to.", "up2"), ("What are you up to?", ""), ("It's up to you.", ""),
@@ -111,7 +111,7 @@ class Parse(unittest.TestCase):
         self.check([
             ("Shoot right.", "shoot-right"), ("Shoot left!", "shoot-left"), ("Shoot up.", "shoot-up"),
             ("Shoot down.", "shoot-down"), ("Shoot, right!", "shoot-right"), ("Shoot! Left!", "shoot-left"),
-            ("Shoot to the left.", "shoot-left"), ("Shoot north.", "shoot-north"), ("Fire up.", "shoot-up"),
+            ("Shoot to the left.", "shoot-left"), ("Shoot north.", "shoot-up"), ("Fire up.", "shoot-up"),
             ("Blast down.", "shoot-down"), ("Shoot!", "shoot-forward"), ("Fire!", "shoot-forward"),
             ("Shoot it!", "shoot-forward"), ("Pew pew!", "shoot-forward"), ("Ready, aim, fire!", "shoot-forward"),
             ("Shoot shoot shoot!", "shoot-forward shoot-forward shoot-forward"),
@@ -150,7 +150,7 @@ class Moves(unittest.TestCase):
             ("Alpha right three, Bravo up two.", "alpha:right3 bravo:up2", False),
             ("Alpha and Bravo, down one.", "alpha+bravo:down1", False), ("Alpha, Bravo, right two.", "alpha+bravo:right2", False),
             ("Squad, up two.", "squad:up2", False), ("Everyone, left one.", "squad:left1", False),
-            ("Charlie, move south, two squares.", "charlie:south2", False),
+            ("Charlie, move south, two squares.", "charlie:down2", False),
             ("Alfa, down 2.", "alpha:down2", False), ("Charley, up one.", "charlie:up1", False),
             # no name, or no number: nothing moves
             ("Right three.", "", True), ("Three left.", "", True), ("Right left.", "", True), ("Right.", "", True),
@@ -204,72 +204,13 @@ class Meters(unittest.TestCase):
         for text, want in [("Alpha, up five meters.", ["alpha:up5"]), ("Alpha, move up 5 meters.", ["alpha:up5"]),
                            ("Bravo, left 12 m.", ["bravo:left12"]), ("Bravo, left 12m.", ["bravo:left12"]),
                            ("Charlie, down twenty-five metres.", ["charlie:down25"]),
-                           ("Delta, right forty meters.", ["delta:right40"]), ("Bravo, east fifty five.", ["bravo:east55"]), ("Charlie, west seventy two.", ["charlie:west72"]), ("Squad, up a meter.", ["squad:up1"]),
+                           ("Delta, right forty meters.", ["delta:right40"]), ("Squad, up a meter.", ["squad:up1"]),
                            ("Alpha, right one meter, then up two meters.", ["alpha:right1", "alpha:up2"]),
                            ("Alpha, move five meters up.", ["alpha:up5"]), ("Alpha, up three.", ["alpha:up3"]),
-                           ("Alpha, up 99 meters.", ["alpha:up90"]), ("up five meters", []),
+                           ("Alpha, up 99 meters.", ["alpha:up40"]), ("up five meters", []),
                            ("I'll be there in twenty five minutes.", [])]:
             with self.subTest(text=text):
                 self.assertEqual([describe(a) for a in parse(text)], want)
-
-
-class CompassAndCover(unittest.TestCase):
-    def test_compass_ways(self):
-        """North, east, south and west are fixed on the battlefield (the page sends them as they are)."""
-        for text, want in [("Alpha, east ten.", ["alpha:east10"]), ("Bravo, west three meters.", ["bravo:west3"]),
-                           ("Charlie, north 5.", ["charlie:north5"]), ("Delta, go south two.", ["delta:south2"]),
-                           ("Alpha, shoot east twice.", ["alpha:shoot-east2"]), ("Squad, head eastward four.", ["squad:east4"]),
-                           ("east ten", []), ("Alpha, east.", []), ("We went west for the holidays.", [])]:
-            with self.subTest(text=text):
-                self.assertEqual([describe(a) for a in parse(text)], want)
-
-    def test_take_cover(self):
-        for text, want in [("Alpha, go east 10 meters and move to nearest cover there.", ["alpha:east10", "alpha:cover"]),
-                           ("Alpha, east ten and take cover.", ["alpha:east10", "alpha:cover"]),
-                           ("Squad, take cover!", ["squad:cover"]), ("Bravo, run to cover.", ["bravo:cover"]),
-                           ("Charlie, hide.", ["charlie:cover"]), ("Alpha, duck!", ["alpha:cover"]),
-                           ("Delta, north 5, then get behind cover.", ["delta:north5", "delta:cover"]),
-                           ("Alpha, get to the closest cover.", ["alpha:cover"]),
-                           ("Alpha, take cover then left two.", ["alpha:cover", "alpha:left2"]),
-                           ("Alpha and Bravo, east 4 and take cover, Charlie, shoot west",
-                            ["alpha+bravo:east4", "alpha+bravo:cover", "charlie:shoot-west"]),
-                           ("take cover", []), ("Alpha, don't take cover.", []), ("Alpha, taking cover.", []),
-                           ("I need to find cover for the couch.", [])]:
-            with self.subTest(text=text):
-                self.assertEqual([describe(a) for a in parse(text)], want)
-        self.assertTrue(incomplete("Take cover!"))          # no name: nobody moves
-
-    def test_watch_a_way(self):
-        """Where a soldier looks (and so what it sees): it turns where it stands."""
-        for text, want in [("Alpha, watch north.", ["alpha:face-north"]), ("Bravo, face east.", ["bravo:face-east"]),
-                           ("Charlie, look left.", ["charlie:face-left"]), ("Delta, eyes south.", ["delta:face-south"]),
-                           ("Bravo, turn to the north.", ["bravo:face-north"]), ("Alpha, turn left.", ["alpha:face-left"]),
-                           ("Squad, keep an eye out to the west.", ["squad:face-west"]),
-                           ("Alpha, watch your back.", ["alpha:face-back"]),
-                           ("Alpha, east 10 and watch north.", ["alpha:east10", "alpha:face-north"]),
-                           ("Alpha, take cover and watch east.", ["alpha:cover", "alpha:face-east"]),
-                           ("Alpha, aim east, then shoot.", ["alpha:face-east", "alpha:shoot-forward"]),
-                           ("watch north", []), ("Look at that!", []), ("Alpha, look.", []), ("Alpha, watch out!", []),
-                           ("Bravo, don't look left.", []), ("I was watching the game last night.", []),
-                           ("Did you look up the address?", []), ("Alpha, about face.", [])]:
-            with self.subTest(text=text):
-                self.assertEqual([describe(a) for a in parse(text)], want)
-
-    def test_search_and_destroy(self):
-        """A patrol: it needs a name, like cover; a "slowly" with it is the patrol's, not the game's speed."""
-        for text, want in [("Alpha, search and destroy.", ["alpha:patrol"]), ("Squad, patrol.", ["squad:patrol"]),
-                           ("Bravo, seek and destroy!", ["bravo:patrol"]), ("Charlie, go hunting.", ["charlie:patrol"]),
-                           ("Delta, hunt them down.", ["delta:patrol"]), ("Alpha, sweep the map.", ["alpha:patrol"]),
-                           ("Bravo, start patrolling.", ["bravo:patrol"]),
-                           ("Charlie, slowly patrol the map.", ["charlie:patrol"]),
-                           ("Squad, search and destroy, slowly.", ["squad:patrol"]),
-                           ("Alpha, east ten, then search and destroy.", ["alpha:east10", "alpha:patrol"]),
-                           ("search and destroy", []), ("Alpha, don't patrol.", []),
-                           ("We went hunting last weekend.", []), ("Alpha, slow down.", ["alpha:slower"])]:
-            with self.subTest(text=text):
-                self.assertEqual([describe(a) for a in parse(text)], want)
-        self.assertFalse(incomplete("We went hunting last weekend."))   # talk: no "who's that for?"
-        self.assertFalse(incomplete("Did you look up the address?"))
 
 
 class BotLines(unittest.TestCase):
@@ -314,8 +255,7 @@ class BotLines(unittest.TestCase):
         import botvoice
         for heard, left in [("Rodger, moving 2.", ""), ("Roger moving to", ""), ("Copy that, firing.", ""),
                             ("Roger, moving 12 meters.", ""), ("Roger, moving two metres.", ""),
-                            ("Roger, moving 5m.", ""), ("Copy, taking cover.", ""), ("Roger taking cover", ""),
-                            ("Roger, taking cover. Bravo, take cover.", "Bravo, take cover."),
+                            ("Roger, moving 5m.", ""),
                             ("Roger, moving three meters. Bravo, up two meters.", "Bravo, up two meters."),
                             ("Roger, moving three. Bravo, up two.", "Bravo, up two."),
                             ("Bravo, up two. Roger, firing!", "Bravo, up two."),
@@ -338,75 +278,6 @@ class BotLines(unittest.TestCase):
                 {"text": "Gone", "file": "a-2.wav"}, None]}}), encoding="utf-8")
             made = botvoice.made_lines(d, {"a": ["Hi!", "New line", "Gone", "Never made"], "b": ["Bye"]})
             self.assertEqual(made, {("a", 0): d / "a-0.wav"})
-
-
-class Artillery(unittest.TestCase):
-    def test_a_target_is_so_far_each_way(self):
-        for text, want in [
-            ("Artillery, shoot 20 east and 10 north.", "artillery:shell-east20-north10"),
-            ("artillery shoot twenty east, ten north", "artillery:shell-east20-north10"),
-            ("Artillery, fire at east 15 and south 5", "artillery:shell-east15-south5"),
-            ("Artillery, shoot 15 west", "artillery:shell-west15"),
-            ("Artillery, shoot 30 right and 4 up", "artillery:shell-right30-up4"),
-            ("Artillery shoot 20 east and 10 north. Alpha, east five", "artillery:shell-east20-north10 alpha:east5"),
-        ]:
-            with self.subTest(text=text):
-                self.assertEqual(does(text), want)
-        a = parse("Artillery, shoot 20 east and 10 north")[0]
-        self.assertEqual(a, {"kind": "shell", "who": ["artillery"],
-                             "legs": [{"dir": "east", "steps": 20}, {"dir": "north", "steps": 10}]})
-
-    def test_a_way_with_no_number_is_left_to_chance(self):
-        for text, want in [("Artillery, shoot east", "artillery:shell-east"), ("Artillery, fire left", "artillery:shell-left"),
-                           ("artillery shoot north.", "artillery:shell-north"), ("Artillery, shoot up", "artillery:shell-up"),
-                           ("Artillery, shoot 20 east and north", "artillery:shell-east20-north"),
-                           ("Artillery, shoot down and right", "artillery:shell-down-right")]:
-            with self.subTest(text=text):
-                self.assertEqual(does(text), want)
-        self.assertEqual(parse("Artillery, shoot west")[0],
-                         {"kind": "shell", "who": ["artillery"], "legs": [{"dir": "west", "steps": 0}]})
-        self.assertFalse(incomplete("Artillery, shoot east"))
-
-    def test_it_also_answers_to_echo_and_to_e(self):
-        for text, want in [
-            ("Echo, shoot 20 east and 10 north.", "artillery:shell-east20-north10"),
-            ("echo shoot east", "artillery:shell-east"),
-            ("Echo's turn: shoot 15 west", "artillery:shell-west15"),
-            ("E, shoot 15 west", "artillery:shell-west15"),
-            ("E shoot north.", "artillery:shell-north"),
-            ("Alpha, east five. Echo, shoot south", "alpha:east5 artillery:shell-south"),
-            ("Alpha and Echo, stop", does("Alpha and Artillery, stop")),
-            ("Echo, east", does("Artillery, east")),
-            ("E, east", does("Artillery, east")),
-        ]:
-            with self.subTest(text=text):
-                self.assertEqual(does(text), want)
-        self.assertTrue(does("Echo, east"))
-        self.assertEqual(does("Squad, up two"), does("Alpha, Bravo, Charlie and Delta, up two"))   # still not in "Squad"
-        self.assertEqual(does("Artillery, shoot 20 e"), does("Artillery, shoot 20"))     # an "e" after a number: no name
-
-    def test_it_needs_a_way(self):
-        self.assertEqual(does("Artillery, shoot"), "")
-        self.assertTrue(incomplete("Artillery, shoot"))
-        self.assertFalse(incomplete("Artillery, shoot 20 east"))
-
-    def test_it_moves_a_square_at_a_time(self):
-        self.assertEqual(does("Artillery, east."), "artillery:east1")
-        self.assertEqual(does("Artillery, move north five"), "artillery:north1")
-        self.assertEqual(does("Artillery, north, shoot 20 east and 10 north"),
-                         "artillery:north1 artillery:shell-east20-north10")
-
-    def test_cease_fire_and_its_name(self):
-        self.assertEqual(does("Artillery, cease fire"), "artillery:stop")
-        self.assertEqual(does("Artillery, stop"), "artillery:stop")
-        self.assertEqual(named("Artillery, shoot 20 east"), ["artillery"])
-        self.assertEqual(called("Artillery?"), ["artillery"])
-        self.assertNotIn("artillery", SQUAD)                               # "Squad" is the four soldiers
-        self.assertEqual(does("Squad, east five"), "squad:east5")
-
-    def test_its_own_lines_order_nothing(self):
-        for text in ("Artillery waiting for orders, sir.", "Artillery waiting for coordinates."):
-            self.assertEqual((does(text), incomplete(text), called(text)), ("", False, []))
 
 
 if __name__ == "__main__":

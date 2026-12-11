@@ -18,8 +18,8 @@ Voice Ops runs this same server inside itself (voicemaze.py, at /match) for prac
 the same network, so the pages always play the same way.
 
 From a page, the first message on its websocket:
-    {"type": "create", "v": 3, "code": "KQFT", "key": "..."}   start a match (code and key: the same one back)
-    {"type": "join", "v": 3, "code": "KQFT", "key": "..."}     join one (key: the same seat back)
+    {"type": "create", "v": 4, "code": "KQFT", "key": "..."}   start a match (code and key: the same one back)
+    {"type": "join", "v": 4, "code": "KQFT", "key": "..."}     join one (key: the same seat back)
 then its player's orders, any time:
     {"type": "orders", "actions": [...], "spoken": true, "words": 3, "quiet": true, ...}   (battle.Match.obey;
     "words" means said or typed, not keyed, so the soldiers given an order answer it)
@@ -28,7 +28,7 @@ To a page:
     {"type": "peer", "joined": true | false}                   the other player came or went
     {"type": "field", ...}                                     a new battlefield (battle.Field.msg)
     {"type": "state", ...}                                     the battle, 20 times a second (battle.Match.state_for)
-    {"type": "nomatch"} / {"type": "full"} / {"type": "version", "need": 3} / {"type": "closed"}   and it closes
+    {"type": "nomatch"} / {"type": "full"} / {"type": "version", "need": 4} / {"type": "closed"}   and it closes
 """
 import asyncio
 import json
@@ -45,7 +45,7 @@ from aiohttp import WSMsgType, web  # noqa: E402
 
 import battle  # noqa: E402
 
-VERSION = 3                           # the pages' protocol; a page sends its own as "v"
+VERSION = 4                           # the pages' protocol; a page sends its own as "v"
 LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"  # no I or O: codes are read out over the phone
 CODE_LEN = 4
 MAX_ROOMS = 1000

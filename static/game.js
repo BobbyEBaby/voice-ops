@@ -16,7 +16,6 @@ const DIRS = {
 const DIR_NAMES = ["up", "right", "down", "left"];
 const NEXT_ROUND_AFTER = 5;                   // seconds of the "round over" banner
 const SHOT_SPEED = 16;                        // squares a second (a shot flies on between the match server's updates)
-const HITPOINTS = 3;                          // hits a soldier takes before it's out for the round (as the match server's)
 // A squad: each soldier's name, where it starts in its landing zone (from the zone's middle square) and how high its
 // voice is (the same lines, played a little faster or slower). Both squads have the same four names.
 const SQUAD = [
@@ -24,12 +23,7 @@ const SQUAD = [
   { name: "bravo", label: "Bravo", at: [1, -1], pitch: 0.94 },
   { name: "charlie", label: "Charlie", at: [0, 0], pitch: 1.06 },
   { name: "delta", label: "Delta", at: [1, 0], pitch: 0.9 },
-  // the squad's artillery piece: its fifth unit, never part of "Squad" (relay/battle.py, ARTILLERY)
-  { name: "artillery", label: "Artillery", at: [-1, 0], pitch: 0.84, art: true },
 ];
-const SOLDIERS = SQUAD.filter((q) => !q.art);
-const ART_DELAY_MS = 6000;                    // the artillery loads this long before each shell (the match server's ART_DELAY)
-const ART_BLAST = 1.5;                        // a shell hits its square and the four beside it: the blast drawn this wide, in meters
 // The two squads: the host's (Orange, landing on the left) and the other player's (Blue, on the right)
 const TEAMS = [
   { label: "Orange", ring: "255, 138, 92", hot: "#ff8a5c", tag: "rgba(70, 34, 18, 0.88)", tagText: "#ffd9c8",
@@ -44,18 +38,18 @@ const PARAMS = new URLSearchParams(location.search);
 const JOIN = (PARAMS.get("join") || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 8) || null;
 const LAN_GUEST = location.protocol === "https:" || PARAMS.get("as") === "guest";
 const ROLE = LAN_GUEST || JOIN ? "guest" : "host";
-// How the host plays, chosen on the start card: "bots" (against the computer: bots drive Blue), "solo" (one player:
-// Blue just stands there) or "multi" (another player commands Blue). The other player's page is always "multi".
+// How the host plays, chosen on the start card: "bots" (1 player: the computer commands Blue) or "multi" (another
+// player commands Blue). The other player's page is always "multi".
 let MODE = ROLE === "guest" ? "multi" : null;
 let relayOnline = "";                         // the match server online, if this copy has one (the game's server says)
 const MY = ROLE === "guest" ? 1 : 0;          // this player's squad
-const RELAY_VERSION = 3;                      // what the match server expects (relay/relay.py)
+const RELAY_VERSION = 4;                      // what the match server expects (relay/relay.py)
 const LOCAL_CODE = "BASE";                    // the match on this PC's own match server (one network, practice)
 
 // ---- page elements ----------------------------------------------------------------------------------------------
 const $ = (id) => document.getElementById(id);
 const canvas = $("field");
-let ctx = canvas.getContext("2d");          // (view3d.js points it at a spare canvas a moment, for the soldiers seen through cover)
+const ctx = canvas.getContext("2d");
 const ui = {
   round: $("round"), time: $("time"), score: $("score"), mine: $("mine"), theirs: $("theirs"), cmds: $("cmds"),
   match: $("matchInfo"), youAre: $("youAre"),
@@ -64,7 +58,6 @@ const ui = {
   typeForm: $("typeForm"), typeBox: $("typeBox"), banner: $("banner"),
   overlay: $("overlay"), loadState: $("loadState"), startBtn: $("startBtn"), modes: $("modes"), backBtn: $("backBtn"),
   quitBtn: $("quitBtn"), joinForm: $("joinForm"), joinCode: $("joinCode"), build: $("build"),
-  plan: $("plan"), planText: $("planText"), readyBtn: $("readyBtn"),
 };
 
 // ---- random numbers (seeded: "start over" is the same battlefield, and the other player's page makes the same one) --
@@ -85,8 +78,7 @@ function rngFrom(seed) {
  *  in the middle of the left edge, Blue's in the middle of the right. */
 function fieldFrom(m) {
   const f = { seed: m.seed, w: m.w, h: m.h, cover: m.cover, marks: m.marks, lzs: m.lzs,
-              starts: m.starts.map(([x, y]) => ({ x, y })), solid: new Uint8Array(m.w * m.h),
-              view: m.view || null };     // what a soldier sees: {range, half, near} (none from an older match server)
+              starts: m.starts.map(([x, y]) => ({ x, y })), solid: new Uint8Array(m.w * m.h) };
   for (const p of f.cover) for (const [x, y] of p.cells) f.solid[y * f.w + x] = 1;
   return f;
 }
@@ -97,11 +89,7 @@ function fieldFrom(m) {
 const G = {
   seed: 0,
   field: null,            // the battlefield (fieldFrom)
-  squad: [],              // both squads' soldiers: team 0 Orange, team 1 Blue (the other squad's only once seen)
-  alive: null,            // how many of each squad stand, as sent (this player isn't sent the other squad's unseen)
-  plan: 0,                // seconds left to give orders at the start of the round (0: under way)
-  ready: [false, false],  // each player is done giving orders
-  bots: [false, false],   // a squad driven by bots (the other, while practising against them)
+  squad: [],              // both squads' soldiers: team 0 Orange, team 1 Blue
   focus: [null, null],    // each squad's soldier spoken to last: the view follows it; the keys and a nameless "undo" are for it
   focusHold: 0,           // a soldier just picked by key stays picked till the match server agrees
   speed: 2,               // both squads'
@@ -117,8 +105,6 @@ const G = {
   botTalkUntil: 0,        // when a soldier's line ends: what's heard till just after may be that line
   asleep: [false, false], // each player's "stop listening": their spoken commands are ignored until "wake up"
   bolts: [],              // shots in flight
-  shells: [],             // the artillery's shells in flight
-  blasts: [],             // where shells have just landed
   bannerUntil: 0,         // a short message in the middle ("Bravo is down!"); 0 while the banner stays
   peer: false,            // the other player is in the match
   join: null,             // on one network: the address the other player opens
@@ -132,13 +118,11 @@ const G = {
 
 /** A squad's soldiers still in the fight. */
 function standing(team) { return G.squad.filter((m) => m.team === team && !m.down); }
-/** ... and on the battlefield: not the artillery before it has come (m.away). */
-function fielded(team) { return standing(team).filter((m) => !m.away); }
 /** The soldier a squad's keys are for: the one spoken to last, or if it's down, the next still standing. */
 function keySoldier(team = MY) {
   const f = G.focus[team];
-  if (f && !f.down && !f.away) return f;
-  return fielded(team)[0] || null;
+  if (f && !f.down) return f;
+  return standing(team)[0] || null;
 }
 function soldierOf(team, name) { return G.squad.find((m) => m.team === team && m.name === name) || null; }
 
@@ -185,8 +169,6 @@ function applyField(m) {
   G.seed = m.seed;
   G.squad = [];
   G.bolts = [];
-  G.shells = [];
-  G.blasts = [];
   layout();
   lookHome();
 }
@@ -199,19 +181,14 @@ function applyState(st) {
   if (st.round !== G.round) {
     G.round = st.round;
     G.commands = 0;
-    for (const m of G.squad) if (m.team !== MY) { m.seen = false; m.lostAt = 0; }   // a new round: not seen yet
   }
-  // The match server sends this player's own squad and only the soldiers of the other squad that theirs see: one that
-  // isn't sent is out of sight (where it was last seen is marked a moment).
-  const sent = new Set();
-  for (const [team, name, x, y, facing, moving, down, bubble, flash, shake, called, acts, hp, art] of st.sq) {
+  for (const [team, name, x, y, facing, moving, down, bubble, flash, shake, called, acts] of st.sq) {
     let m = soldierOf(team, name);
     if (!m) {
       const spec = SQUAD.find((q) => q.name === name);
       if (!spec) continue;
       m = { team, name, label: spec.label, pitch: spec.pitch, x, y, rx: x, ry: y, facing, moving: false,
-            down: false, bubble: null, flash: null, shake: 0, shakeDir: "right", calledAt: 0, acts: null,   // acts: its orders
-            art: !!spec.art, mission: null, away: null };
+            down: false, bubble: null, flash: null, shake: 0, shakeDir: "right", calledAt: 0, acts: null };   // acts: its orders
       G.squad.push(m);
     }
     if (Math.abs(m.rx - x) + Math.abs(m.ry - y) > 2) { m.rx = x; m.ry = y; }   // a new round: no sliding there
@@ -227,54 +204,14 @@ function applyState(st) {
     m.flash = flash ? { dir: flash, until: now + 110 } : null;
     if (flash) {                                     // the rifle stays up at its shoulder a moment after a shot
       m.aimDir = flash;
-      m.aimAng = undefined;                          // (the shot itself, below, may say the exact angle)
       m.aimUntil = now + 700;
     }
     m.shake = shake ? shake[0] : 0;
     if (shake) m.shakeDir = shake[1];
     m.calledAt = now - called;
     m.acts = acts || null;
-    const was = m.hp;
-    m.hp = typeof hp === "number" ? hp : null;      // null from an older match server: one hit and it's out
-    if (was != null && m.hp != null && m.hp < was) m.hurtAt = now;
-    if (m.art) {
-      // its fire mission: milliseconds to its next shell (as of now), shells left, the target (-1: not this player's)
-      m.mission = Array.isArray(art) && art[1] > 0 ? { wait: art[0], left: art[1], tx: art[2], ty: art[3], at: now } : null;
-      // not on the battlefield yet: the milliseconds till it comes (as of now), from Go; then it is there
-      const wasAway = !!m.away;
-      m.away = Array.isArray(art) && art[4] > 0 ? { ms: art[4], at: now } : null;
-      if (wasAway && !m.away) {                      // it has just come: dust where it sets down
-        m.arrivedAt = now;
-        burst(x + 0.5, y + 0.5, "#cfc9bb", 26);
-      }
-      if (flash && now - (m.firedAt || 0) > 1000) {              // it has just fired: recoil, and smoke at the muzzle
-        m.firedAt = now;
-        const a = m.gunAng ?? Math.atan2(DIRS[facing].dy, DIRS[facing].dx);
-        burst(x + 0.5 + Math.cos(a) * 1.1, y + 0.5 + Math.sin(a) * 1.1, "#cfc9bb", 12);
-      }
-    }
-    m.seen = true;
-    sent.add(m);
   }
-  for (const m of G.squad) {
-    if (sent.has(m) || !m.seen) continue;
-    m.seen = false;
-    m.lostAt = now;
-    m.lostX = m.rx;
-    m.lostY = m.ry;
-    m.bubble = null;
-  }
-  G.alive = st.alive || null;
-  // shots in flight: along (ux, uy), any angle for a soldier's own (an older match server sends only the way)
-  G.bolts = st.bolts.map(([sx, sy, dir, d, end, team, ux, uy]) => ({
-    sx, sy, dir, d, end, team, ux: ux ?? DIRS[dir].dx, uy: uy ?? DIRS[dir].dy }));
-  G.shells = (st.shells || []).map(([sx, sy, tx, ty, p, team]) => ({ sx, sy, tx, ty, p, team }));
-  for (const b of G.bolts) {                         // a shot just fired: its soldier's rifle points along it
-    if (b.d > 1.2) continue;
-    const m = G.squad.find((q) => q.team === b.team && !q.down && Math.round(q.tx ?? q.rx) === b.sx &&
-                                  Math.round(q.ty ?? q.ry) === b.sy);
-    if (m) { m.aimAng = Math.atan2(b.uy, b.ux); m.aimUntil = now + 700; }
-  }
+  G.bolts = st.bolts.map(([sx, sy, dir, d, end, team]) => ({ sx, sy, dir, d, end, team }));
   const wasOver = G.over, wasAsleep = G.asleep[MY];
   G.score = st.score;
   G.over = st.over;
@@ -283,11 +220,6 @@ function applyState(st) {
   G.t = st.t;
   G.speed = st.speed;
   G.asleep = st.asleep;
-  G.plan = st.plan || 0;
-  G.ready = st.ready || [false, false];
-  const bots = st.bots || [false, false];
-  if (bots[1 - MY] !== G.bots[1 - MY]) { G.bots = bots; showMatch(); }
-  showPlan();
   const focus = st.focus.map((n, team) => (n ? soldierOf(team, n) : null));
   G.focus = focus.map((m, team) => (team === MY && now < G.focusHold ? G.focus[team] : m));
   if (G.over && !wasOver) {
@@ -306,11 +238,6 @@ function onBattleEvent(e) {
   switch (e.k) {
     case "sfx": if (sfx[e.n]) sfx[e.n](); break;
     case "burst": burst(e.x, e.y, e.c, e.n); break;
-    case "blast":                                    // a shell has landed
-      G.blasts.push({ x: e.x, y: e.y, at: performance.now() });
-      burst(e.x, e.y, "#ffb347", 30);
-      burst(e.x, e.y, "#6a5f50", 26);
-      break;
     case "say": {
       const m = soldierOf(MY, e.name);
       if (m) playLine(e.kind, e.i, m);
@@ -322,15 +249,9 @@ function onBattleEvent(e) {
       flashBanner(`<h2>${label} is down!</h2><p class="big">${e.left | 0} still in the fight</p>`, "bad");
       break;
     }
-    case "go":                                       // the time to give orders is over: the round is under way
-      flashBanner("<h2>Go!</h2>");
-      sfx.go();
-      break;
     case "round":
       G.commands = 0;
       G.particles = [];
-      G.shells = [];
-      G.blasts = [];
       G.bannerUntil = 0;
       ui.banner.hidden = true;
       ui.banner.className = "";
@@ -390,17 +311,12 @@ function smoothSquads(dt, now) {
       const walking = m.moving || went > 0.2 * dt;
       m.walk = Math.max(0, Math.min(1, (m.walk || 0) + (walking ? 6 : -6) * dt));
     }
-    const aiming = m.aimUntil && now < m.aimUntil, way = DIRS[aiming ? m.aimDir : m.facing] || DIRS.right;
-    const want = aiming && m.aimAng !== undefined ? m.aimAng : Math.atan2(way.dy, way.dx);
+    const way = DIRS[m.aimUntil && now < m.aimUntil ? m.aimDir : m.facing] || DIRS.right;
+    const want = Math.atan2(way.dy, way.dx);
     if (m.ang === undefined || m.down) m.ang = want;
     let d = want - m.ang;
     d = Math.atan2(Math.sin(d), Math.cos(d));                          // the short way round
     m.ang += d * Math.min(1, dt * 16);
-    const fw = DIRS[m.facing] || DIRS.right, look = Math.atan2(fw.dy, fw.dx);   // where it looks: its sight turns too
-    if (m.viewAng === undefined || m.down) m.viewAng = look;
-    let e = look - m.viewAng;
-    e = Math.atan2(Math.sin(e), Math.cos(e));
-    m.viewAng += e * Math.min(1, dt * 10);
   }
 }
 
@@ -419,8 +335,7 @@ function burst(x, y, color, n) {
 let hudCache = "", squadCache = "";
 function showHud() {
   const values = [G.round || "–", elapsed().toFixed(1), `${G.score[0]} – ${G.score[1]}`,
-                  `${standing(MY).length}/${SQUAD.length}`,
-                  `${G.alive ? G.alive[1 - MY] : standing(1 - MY).length}/${SQUAD.length}`, G.commands];
+                  `${standing(MY).length}/${SQUAD.length}`, `${standing(1 - MY).length}/${SQUAD.length}`, G.commands];
   const key = values.join("|");
   if (key !== hudCache) {
     hudCache = key;
@@ -457,43 +372,8 @@ function joinLink() {
   return `${G.relay.replace(/^ws(s?):/, "http$1:").replace(/\/ws$/, "")}/join/${G.room}`;
 }
 
-/** The bar at the top while orders can be given at the start of a round: how long is left, and Ready. */
-let planCache = "";
-function showPlan() {
-  const key = `${G.plan}|${G.ready[MY]}|${G.peer}`;
-  if (key === planCache) return;
-  planCache = key;
-  ui.plan.hidden = !G.plan;
-  if (!G.plan) return;
-  ui.planText.innerHTML = G.ready[MY]
-    ? `Ready. Waiting for the other player: <span class="secs">${G.plan} s</span>`
-    : `Give your squad its orders. They start in <span class="secs">${G.plan} s</span>`;
-  ui.readyBtn.hidden = G.ready[MY];
-}
-ui.readyBtn.addEventListener("click", () => {
-  sendOrders([{ kind: "ready" }]);
-  ui.readyBtn.blur();
-});
-
-/** While the other player isn't here: their squad just stands, or bots drive it. */
-function practiceText() {
-  const them = `<b class="t${1 - MY}">${TEAMS[1 - MY].label}</b>`;
-  return G.bots[1 - MY]
-    ? ` Till then you're up against bots: ${them} roams the battlefield and fights yours wherever it meets them. ` +
-      '<button type="button" class="copy-btn" data-bots="0">Stop the bots</button>'
-    : ` Till they join, ${them} just stands there: practise on it, or ` +
-      '<button type="button" class="copy-btn" data-bots="1">Play against bots</button>';
-}
-
-// the Copy button by the join link, and the bots on and off
+// the Copy button by the join link
 ui.match.addEventListener("click", async (e) => {
-  const bots = e.target.closest("[data-bots]");
-  if (bots) {
-    const on = bots.dataset.bots === "1";
-    if (MODE === "bots" || MODE === "solo") MODE = on ? "bots" : "solo";    // (kept, should the line drop)
-    sendOrders([{ kind: "bots", on }]);
-    return;
-  }
   const b = e.target.closest(".copy-btn");
   if (!b) return;
   try {
@@ -514,16 +394,10 @@ function showMatch() {
     : 'You command <b class="t1">Blue</b>, on the right, against the other player\'s <b class="t0">Orange</b> squad on the left.';
   if (!serverReady && !G.relay) {
     ui.match.textContent = "Connecting…";
-  } else if (MODE === "bots" || MODE === "solo") {  // against the computer, or on their own: no one to wait for
-    const them = '<b class="t1">Blue</b>';
-    ui.match.innerHTML = G.peer && G.net === "in" ? both
-      : G.net !== "in" ? esc(netText()) || "Connecting…"
-      : (G.bots[1 - MY] || MODE === "bots"
-        ? `You against the computer: ${them} roams the battlefield and fights yours wherever it meets them. ` +
-          '<button type="button" class="copy-btn" data-bots="0">Stop the bots</button>'
-        : `On your own: ${them} just stands there, to practise on. ` +
-          '<button type="button" class="copy-btn" data-bots="1">Play against bots</button>') +
-        ' <a href="/">Change how you play</a>';
+  } else if (MODE === "bots") {                      // 1 player: no one to wait for
+    ui.match.innerHTML = G.net !== "in" ? esc(netText()) || "Connecting…"
+      : 'You against the computer: it commands <b class="t1">Blue</b>, on the right. You are ' +
+        '<b class="t0">Orange</b>, on the left. <a href="/">Change how you play</a>';
   } else if (ROLE === "host" && G.online) {
     const link = joinLink();
     ui.match.innerHTML = G.peer && G.net === "in" ? both
@@ -533,7 +407,7 @@ function showMatch() {
           `<button type="button" class="copy-btn" data-copy="${esc(link)}">Copy</button></span>` +
           `<span class="addr join-addr">${esc(link)}</span>` +
           "They click it to join, with Voice Ops on their PC (the page tells them how to get it), or type the code in " +
-          "on its start card." + practiceText()
+          'on its start card. Till they join, <b class="t1">Blue</b> just stands there: practise on it.'
         : `${esc(netText())} Practise meanwhile: <b class="t1">Blue</b> just stands there.`;
   } else if (JOIN) {
     ui.match.innerHTML = (!G.online ? "This copy of Voice Ops has no match server online set (see the README)."
@@ -544,9 +418,10 @@ function showMatch() {
       : G.net !== "in" ? esc(netText())
       : G.join
         ? `Waiting for the other player. On their PC, open <b class="addr">${G.join}</b> in Chrome or Edge. The first ` +
-          "time, the browser warns about the page's certificate: choose Advanced, then Continue." + practiceText()
-        : "No other player on your network yet (the page for one isn't running: see logs\\server.log)." +
-          practiceText();
+          "time, the browser warns about the page's certificate: choose Advanced, then Continue. Till they join, " +
+          '<b class="t1">Blue</b> just stands there: practise on it.'
+        : 'Practise here: <b class="t1">Blue</b> just stands there. (The page for a second player on your network ' +
+          "isn't running: see logs\\server.log.)";
   } else {
     ui.match.innerHTML = G.peer && G.net === "in" ? both : esc(netText()) || "Waiting for the host's game window…";
   }
@@ -555,38 +430,21 @@ function showMatch() {
 /** Who an action is for, for its chip: "Alpha", "Alpha + Bravo", "Squad". */
 function whoText(who) {
   if (!who || !who.length) return "";
-  if (who.length === SOLDIERS.length && SOLDIERS.every((q) => who.includes(q.name))) return "Squad";
+  if (who.length === SQUAD.length) return "Squad";
   return who.map((n) => SQUAD.find((x) => x.name === n).label).join(" + ");
 }
 
-const COMPASS_LETTER = { north: "N", east: "E", south: "S", west: "W" };    // said that way: fixed on the battlefield
-
 function chipText(a, withWho = true) {
   const who = withWho && a.who ? `<b>${whoText(a.who)}</b> ` : "";
-  if (a.kind === "cover") return `${who}take cover`;
-  if (a.kind === "patrol") return `${who}search &amp; destroy`;
-  if (a.kind === "face") {
-    const way = DIRS[a.dir] ? DIRS[a.dir].arrow : COMPASS_LETTER[a.dir] || { back: "behind" }[a.dir] || a.dir;
-    return `${who}<small>watch</small> ${way}`;
-  }
-  if (a.kind === "shell") {                          // the artillery's target: as said, or (on its card) as it stands
-    const way = (d) => (DIRS[d] ? DIRS[d].arrow : COMPASS_LETTER[d] || d);
-    if (a.legs) {                                    // (no number: as far as chance has it)
-      return `${who}<small>shell</small> ${a.legs.map((l) => `${l.steps ? `${l.steps} m` : "?"} ${way(l.dir)}`).join(" · ")}`;
-    }
-    return `${who}<small>shelling</small> <small>×${a.left}</small>`;
-  }
   if (a.kind === "shoot") {
-    const way = DIRS[a.dir] ? DIRS[a.dir].arrow
-      : COMPASS_LETTER[a.dir] || { forward: "ahead", back: "behind", same: "same way" }[a.dir];
+    const way = DIRS[a.dir] ? DIRS[a.dir].arrow : { forward: "ahead", back: "behind", same: "same way" }[a.dir];
     return `${who}<small>shoot</small> ${way}${a.shots > 1 ? ` <small>×${a.shots}</small>` : ""}`;
   }
   if (a.kind !== "move") {
     return who + ({ stop: "stop", undo: "undo", restart: "start over", new: "new map", hint: "hint", again: "again",
                     faster: "faster", slower: "slower", sleep: "stop listening", wake: "wake up" }[a.kind] || "?");
   }
-  const arrow = DIRS[a.dir] ? DIRS[a.dir].arrow
-    : COMPASS_LETTER[a.dir] || { forward: "forward", back: "turn around", same: "same way" }[a.dir];
+  const arrow = DIRS[a.dir] ? DIRS[a.dir].arrow : { forward: "forward", back: "turn around", same: "same way" }[a.dir];
   if (a.far) return `${who}${arrow} <small>all the way</small>`;
   if (a.steps) return `${who}${arrow} <small>${a.steps} m</small>`;
   return `${who}${arrow} <small>run</small>`;
@@ -600,19 +458,11 @@ function showSquad() {
     const o = m.acts || { rw: 0, c: 0, a: [] };
     let what;
     if (m.down) what = '<span class="muted">down</span>';
-    else if (m.away) {                               // the artillery, still to come
-      const left = Math.ceil(Math.max(0, m.away.ms - (G.plan ? 0 : performance.now() - m.away.at)) / 1000);
-      what = `<span class="muted">${G.plan ? `arrives ${left} s after Go` : `arrives in ${left} s`}</span>`;
-    }
     else if (o.rw) what = '<span class="chip now">undo</span>';
     else if (!o.a.length) what = '<span class="muted">ready</span>';
     else what = o.a.map((a, i) => `<span class="chip${i === 0 && o.c ? " now" : ""}">${chipText(asSeen(a), false)}</span>`).join("");
-    const hp = m.hp == null || m.down ? ""
-      : `<span class="hp${m.hp === 1 ? " low" : ""}" title="${m.hp} of ${HITPOINTS} hitpoints">` +
-        `${"<i></i>".repeat(m.hp)}${"<i class=\"gone\"></i>".repeat(Math.max(0, HITPOINTS - m.hp))}</span>`;
-    const aka = m.art ? '<small class="aka">Echo</small>' : "";   // the artillery's other name (and "E")
     return `<div class="member t${MY}${m === G.focus[MY] ? " focus" : ""}${m.down ? " down" : ""}">` +
-           `<span class="who">${m.label}${aka}${hp}</span><span class="acts">${what}</span></div>`;
+           `<span class="who">${m.label}</span><span class="acts">${what}</span></div>`;
   }).join("") || '<span class="muted">Waiting for the battle…</span>';
   if (html !== squadCache) {
     squadCache = html;
@@ -674,9 +524,14 @@ function tone(freq, dur, { type = "sine", gain = 0.08, slide = null, at = 0 } = 
   o.stop(t + dur + 0.02);
 }
 
-// ---- a rifle shot, made of noise: the crack, the blast, a thump, and the echo off the open field ----
-let noiseBuf = null, shotOut = null;
+// ---- the squad's radio: each line as a field radio sends it ----
+// A narrow band (about 300 Hz to 3 kHz, a little nasal), driven into soft clipping, a hiss under it; a burst of static
+// as the soldier keys the radio (the buzz in) and the squelch tail as they let go (the buzz out).
+const RADIO_IN = 0.12, RADIO_OUT = 0.17;        // seconds of static before a line, and of its tail after
+const RADIO_LEVEL = 0.26;                       // the voice after the radio's clipping, about as loud as it was
+let radioIn = null, noiseBuf = null;
 
+/** A second of white noise, made once: the radio's static is cut from it. */
 function noiseBuffer() {
   if (!noiseBuf) {
     noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
@@ -685,98 +540,6 @@ function noiseBuffer() {
   }
   return noiseBuf;
 }
-
-/** Where shots go: a compressor for punch without clipping, then the speakers, and an echo (a reverb made of fading
- *  noise, a little late and dull, like a shot across open ground). */
-function shotBus() {
-  if (shotOut) return shotOut;
-  const sr = audioCtx.sampleRate, len = Math.floor(sr * 1.2);
-  const ir = audioCtx.createBuffer(2, len, sr);
-  for (let c = 0; c < 2; c++) {
-    const d = ir.getChannelData(c);
-    for (let i = 0; i < len; i++) {
-      const t = i / sr;
-      d[i] = t < 0.045 ? 0 : (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3) * Math.min(1, (t - 0.045) / 0.02);
-    }
-  }
-  const comp = audioCtx.createDynamicsCompressor();
-  comp.threshold.value = -20; comp.knee.value = 6; comp.ratio.value = 8; comp.attack.value = 0.001; comp.release.value = 0.15;
-  const level = audioCtx.createGain();
-  level.gain.value = 0.5;
-  const echo = audioCtx.createConvolver(), dull = audioCtx.createBiquadFilter(), echoLevel = audioCtx.createGain();
-  echo.buffer = ir;
-  dull.type = "lowpass"; dull.frequency.value = 1400;
-  echoLevel.gain.value = 0.22;
-  shotOut = audioCtx.createGain();
-  shotOut.connect(comp).connect(level).connect(master);
-  shotOut.connect(echo).connect(dull).connect(echoLevel).connect(master);
-  return shotOut;
-}
-
-/** Filtered noise, from at for dur seconds, falling away fast. */
-function noiseHit(at, dur, { type, freq, freqTo = null, q = 0.8, gain, attack = 0.0015 }) {
-  const t = audioCtx.currentTime + at;
-  const src = audioCtx.createBufferSource(), f = audioCtx.createBiquadFilter(), g = audioCtx.createGain();
-  src.buffer = noiseBuffer();
-  f.type = type;
-  f.Q.value = q;
-  f.frequency.setValueAtTime(freq, t);
-  if (freqTo) f.frequency.exponentialRampToValueAtTime(freqTo, t + dur);
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(gain, t + attack);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(f).connect(g).connect(shotBus());
-  src.start(t, Math.random() * 0.6, dur + 0.05);
-}
-
-/** The artillery: its gun going off (far: false) and its shell landing (far: true), heavy and low. */
-function cannon(far) {
-  if (!audioCtx) return;
-  const v = 0.9 + Math.random() * 0.2;
-  if (far) {
-    noiseHit(0, 1.1, { type: "lowpass", freq: 1500 * v, freqTo: 45, q: 0.5, gain: 1.7 });     // the blast, rolling off
-    noiseHit(0.01, 0.3, { type: "bandpass", freq: 420 * v, q: 0.8, gain: 0.9 });
-  } else {
-    noiseHit(0, 0.03, { type: "highpass", freq: 2200 * v, gain: 0.8 });                        // the crack
-    noiseHit(0.003, 0.55, { type: "lowpass", freq: 1100 * v, freqTo: 60, q: 0.7, gain: 1.4 });  // the report
-  }
-  const t = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
-  const len = far ? 0.9 : 0.45;
-  o.type = "sine";
-  o.frequency.setValueAtTime((far ? 72 : 96) * v, t);
-  o.frequency.exponentialRampToValueAtTime(far ? 24 : 34, t + len);
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(1.0, t + 0.004);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-  o.connect(g).connect(shotBus());
-  o.start(t);
-  o.stop(t + len + 0.05);
-}
-
-function gunshot() {
-  if (!audioCtx) return;
-  const v = 0.88 + Math.random() * 0.24;                    // no two shots quite alike
-  noiseHit(0, 0.018, { type: "highpass", freq: 3200 * v, gain: 0.9 });                       // the crack
-  noiseHit(0.002, 0.26, { type: "lowpass", freq: 3800 * v, freqTo: 160, q: 0.6, gain: 1.0 });  // the blast
-  noiseHit(0.004, 0.09, { type: "bandpass", freq: 900 * v, q: 1.2, gain: 0.5 });             // its bark
-  const t = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();   // the thump
-  o.type = "sine";
-  o.frequency.setValueAtTime(120 * v, t);
-  o.frequency.exponentialRampToValueAtTime(42, t + 0.16);
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(0.8, t + 0.003);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
-  o.connect(g).connect(shotBus());
-  o.start(t);
-  o.stop(t + 0.22);
-}
-
-// ---- the squad's radio: each line as a field radio sends it ----
-// A narrow band (about 300 Hz to 3 kHz, a little nasal), driven into soft clipping, a hiss under it; a burst of static
-// as the soldier keys the radio (the buzz in) and the squelch tail as they let go (the buzz out).
-const RADIO_IN = 0.12, RADIO_OUT = 0.17;        // seconds of static before a line, and of its tail after
-const RADIO_LEVEL = 0.26;                       // the voice after the radio's clipping, about as loud as it was
-let radioIn = null;
 
 function radioBus() {
   if (radioIn) return radioIn;
@@ -844,10 +607,7 @@ const sfx = {
   hint() { tone(660, 0.1, { gain: 0.05 }); tone(990, 0.16, { gain: 0.05, at: 0.08 }); },
   stop() { tone(330, 0.08, { type: "triangle", gain: 0.05 }); },
   rewind() { tone(900, 0.25, { type: "sawtooth", gain: 0.02, slide: 300 }); },
-  go() { tone(880, 0.07, { type: "square", gain: 0.035 }); tone(1320, 0.14, { type: "square", gain: 0.035, at: 0.09 }); },
-  pew() { gunshot(); },
-  thump() { cannon(false); },                    // the artillery fires
-  boom() { cannon(true); },                      // its shell lands
+  pew() { tone(1300, 0.09, { type: "square", gain: 0.03, slide: 420 }); },
   zap() {
     tone(700, 0.12, { type: "triangle", gain: 0.06, slide: 1500 });
     tone(200, 0.22, { type: "sawtooth", gain: 0.035, slide: 50, at: 0.04 });
@@ -927,10 +687,8 @@ async function sayLine(kind, i, m) {
   return true;
 }
 
-// ptt: push to talk, the player's choice (its button by the microphone's; kept for next time): the squad hears them
-// only while they hold V
-// Push to talk is on at every start: the squad hears the player only while they hold V. Its button switches it off
-// (and on again) till the game closes.
+// ptt: push to talk. On at every start: the squad hears the player only while they hold V. Its button (by the
+// microphone's) switches it off, and on again, till the game closes.
 const settings = { voice: true, ptt: true };
 
 // ---- the microphone and the game's server -----------------------------------------------------------------------
@@ -1040,9 +798,9 @@ function savedSeat() {
 }
 
 /** The match server for the way this player plays, once that is chosen and the game's server is ready. Against the
- *  computer or on their own: this PC's own (nothing goes online, and no one can join by code). With another player:
- *  the one online if this copy has one, else this PC's own, for a player on the same network (on the https address,
- *  the host's PC's: it's the same server). */
+ *  computer: this PC's own (nothing goes online, and no one can join by code). With another player: the one online if
+ *  this copy has one, else this PC's own, for a player on the same network (on the https address, the host's PC's:
+ *  it's the same server). */
 function pickRelay() {
   if (!serverReady || !MODE || G.relay) return;
   G.online = MODE === "multi" && !!relayOnline;
@@ -1113,9 +871,9 @@ function onRelay(m) {
     case "room":
       G.room = m.code;
       G.net = "in";
-      // against the computer, or on their own: the bots on, or off (as they are already: nothing changes). This PC's
-      // match may still be as the last way to play left it.
-      if (MODE === "bots" || MODE === "solo") sendOrders([{ kind: "bots", on: MODE === "bots" }]);
+      // the host says who commands Blue till a player joins: the computer (1 player), or nobody (this PC's own match
+      // may still be as the last way to play left it)
+      if (ROLE === "host") sendOrders([{ kind: "bots", on: MODE === "bots" }]);
       try { sessionStorage.setItem(seatStore(), JSON.stringify({ code: m.code, key: m.key })); } catch (e) { /* private mode */ }
       if (ROLE === "guest") G.wasIn = true;
       else if (G.online) setLoad(`Ready. Your match code is ${m.code}: give it to the other player. Press Start a match, then talk to your squad.`);
@@ -1266,7 +1024,7 @@ function sendOrders(actions) {
 
 /** Keys 1 to 4 and Tab: the soldier the keys are for (the one spoken to last, too). */
 function pickSoldier(m) {
-  if (!m || m.down || m.away) return;
+  if (!m || m.down) return;
   G.focus[MY] = m;
   m.calledAt = performance.now();
   G.focusHold = performance.now() + 500;
@@ -1279,13 +1037,13 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !ui.startBtn.hidden) start();
     return;
   }
-  if (/^[1-5]$/.test(e.key)) {                       // 5: the artillery
+  if (/^[1-4]$/.test(e.key)) {
     pickSoldier(soldierOf(MY, SQUAD[+e.key - 1].name));
     return;
   }
   if (e.key === "Tab") {
     e.preventDefault();
-    const up = fielded(MY), i = up.indexOf(G.focus[MY]);
+    const up = standing(MY), i = up.indexOf(G.focus[MY]);
     if (up.length) pickSoldier(up[(i + (e.shiftKey ? up.length - 1 : 1)) % up.length]);
     return;
   }
@@ -1385,14 +1143,14 @@ ui.typeForm.addEventListener("submit", (e) => {
   }
 });
 
-ui.pttBtn.addEventListener("click", () => {
-  setPtt(!settings.ptt);
-  ui.pttBtn.blur();                                  // the keys are the game's again (Space is "stop")
-});
-
 ui.micBtn.addEventListener("click", () => {
   if (!mic.ctx) startMicSafely();
   else toggleMic();
+});
+
+ui.pttBtn.addEventListener("click", () => {
+  setPtt(!settings.ptt);
+  ui.pttBtn.blur();                                  // the keys are the game's again (Space is "stop")
 });
 
 async function startMicSafely() {
@@ -1419,8 +1177,8 @@ async function start() {
 
 ui.startBtn.addEventListener("click", start);
 
-/** The start card's buttons. The host's first: the three ways to play. Against the computer and One player start at
- *  once; Multiplayer goes on to Start (a match for the other player to join) or, online, joining theirs by its code. */
+/** The start card's buttons. The host's first: the two ways to play. 1 player starts at once; Multiplayer goes on to
+ *  Start (a match for the other player to join) or, online, joining theirs by its code. */
 function showCard() {
   const pick = ROLE === "host" && !MODE, multi = ROLE === "host" && MODE === "multi";
   ui.modes.hidden = !pick || quitting;
@@ -1515,8 +1273,8 @@ if (ROLE === "guest") {
   ui.youAre.innerHTML = 'You command <b class="t0">Orange</b>, landing on the left, against <b class="t1">Blue</b>, on the right.';
 }
 showCard();
-showMatch();
 showPtt();
+showMatch();
 listeningState();
 connect();
 requestAnimationFrame(frame);

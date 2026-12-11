@@ -1,7 +1,7 @@
 {
- "made": "2026-12-10 18:31",
+ "made": "2026-12-08 22:38",
  "voice": "am_michael",
- "model": "fd4b254389122332181a7c3db7f27e918eec64e3",
+ "model": "Qwen3-TTS-12Hz-1.7B-Base",
  "lines": {
   "hello": [
    {
@@ -459,34 +459,6 @@
     "heard": "Copy. Holding."
    }
   ],
-  "ack_cover": [
-   {
-    "text": "Roger, taking cover.",
-    "file": "ack_cover-0.wav",
-    "seed": 70002,
-    "heard": "Roger, taking cover."
-   },
-   {
-    "text": "Copy, taking cover.",
-    "file": "ack_cover-1.wav",
-    "seed": 71002,
-    "heard": "Copy, taking cover."
-   }
-  ],
-  "ack_patrol": [
-   {
-    "text": "Roger, moving out.",
-    "file": "ack_patrol-0.wav",
-    "seed": 72001,
-    "heard": "Roger, moving out."
-   },
-   {
-    "text": "Copy, beginning sweep.",
-    "file": "ack_patrol-1.wav",
-    "seed": 73000,
-    "heard": "Copy Beginning Sweep."
-   }
-  ],
   "ack_copy": [
    {
     "text": "Copy!",
@@ -511,62 +483,6 @@
     "file": "ack_copy-3.wav",
     "seed": 75002,
     "heard": "Wilco."
-   }
-  ],
-  "art_idle": [
-   {
-    "text": "Artillery waiting for orders, sir.",
-    "file": "art_idle-0.wav",
-    "seed": 78000,
-    "heard": "Artillery waiting for orders, sir."
-   },
-   {
-    "text": "Artillery waiting for coordinates.",
-    "file": "art_idle-1.wav",
-    "seed": 79002,
-    "heard": "Artillery waiting for coordinates."
-   }
-  ],
-  "art_busy": [
-   {
-    "text": "Negative, fire mission in progress.",
-    "file": "art_busy-0.wav",
-    "seed": 80000,
-    "heard": "Negative fire mission in progress."
-   },
-   {
-    "text": "Artillery committed, sir. Stand by.",
-    "file": "art_busy-1.wav",
-    "seed": 81001,
-    "heard": "Artillery committed, sir. Stand by."
-   }
-  ],
-  "art_here": [
-   {
-    "text": "Artillery on station. First shells on the centre.",
-    "file": "art_here-0.wav",
-    "seed": 82002,
-    "heard": "Artillery on station, first shells on the center."
-   },
-   {
-    "text": "Artillery in position. Opening fire on the centre.",
-    "file": "art_here-1.wav",
-    "seed": 83002,
-    "heard": "Artillery in position, opening fire on the center."
-   }
-  ],
-  "art_away": [
-   {
-    "text": "Artillery still inbound, sir.",
-    "file": "art_away-0.wav",
-    "seed": 84000,
-    "heard": "Artillery still inbound, sir."
-   },
-   {
-    "text": "Artillery not on station yet.",
-    "file": "art_away-1.wav",
-    "seed": 85002,
-    "heard": "Artillery not on station yet."
    }
   ]
  }

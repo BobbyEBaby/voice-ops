@@ -6,29 +6,16 @@
 The squad is Alpha, Bravo, Charlie and Delta. A name first says who the commands after it are for ("who"), till
 another name: "Alpha right three, Bravo up two". Names said together make a group ("Alpha and Bravo, down one"), and
 "squad" (or "everyone") is all four. A soldier moves only when told by name, a way (left, right, up or down, as seen on
-the screen: the page turns them into ways on the battlefield for its camera; or north, east, south or west, fixed on the
-battlefield) and a distance in meters: steps=n is
-to the square n meters that way, round anything in the way (the match server finds the way; "Alpha, up five meters", "Alpha, up five", "Bravo, move left 12 m"; a meter is a
+the screen: the page turns them into ways on the battlefield for its camera) and a distance in meters: steps=n is
+exactly n meters in a straight line ("Alpha, up five meters", "Alpha, up five", "Bravo, move left 12 m"; a meter is a
 square of the battlefield). Without a name or a number,
 "all the way down", "forward" and "again" move nothing (parse() leaves them out; incomplete() says when a move or shot
 was left out for want of a name or a number), so a word said in the room doesn't send anyone off. parse_words() is
 everything understood, these included: steps=None and far=False is a dash, far=True straight on until a wall,
 "forward" the way the soldier faces and "back" the opposite way.
 
-Other kinds: face ("Alpha, watch north", "face east", "look left", "turn to the south": turns it where it stands; a
-soldier sees a cone the way it faces), cover ("take cover", "get behind cover", "hide": to the nearest square with cover between it and the other
-squad; "Alpha, east ten and take cover" goes ten meters first), patrol ("search and destroy", "patrol", "go hunting",
-"sweep the map": it patrols the battlefield slowly by itself, fighting what it finds, till its next order; needs a
-name, like cover), stop, undo, restart, new (a new battlefield), hint, again
-(parse_words only), faster, slower, sleep (ignore everything until "wake up") and wake.
-
-Each squad also has an artillery piece, which answers to "Artillery" (never to "squad"). "Artillery, shoot 20 east and
-10 north" is a fire mission: {"kind": "shell", "legs": [{"dir": "east", "steps": 20}, {"dir": "north", "steps": 10}],
-"who": ["artillery"]}: the square that far from where it stands, one or two ways, each with its meters ("shoot east
-twenty, north ten"; "fire at 15 west"). A way with no number ("Artillery, shoot east") is a leg with "steps": 0: the
-match server picks how far, at random. It moves a square at a time: "Artillery, east" (or "east five") is
-{"kind": "move", "dir": "east", "steps": 1, ...}. "Cease fire" (or "Artillery, stop") is a stop; once its guns are
-firing, the match server takes no order for it until its last shell is away.
+Other kinds: stop, undo, restart, new (a new battlefield), hint, again (parse_words only), faster, slower, sleep (ignore
+everything until "wake up") and wake.
 
 Shooting: {"kind": "shoot", "dir": ..., "shots": n}. "Shoot" (fire, blast, zap, pew) takes the direction said after
 it, so "shoot left" fires left and does not move; "shoot" on its own fires the way the soldier faces ("forward"), and
@@ -43,29 +30,24 @@ commands at all. Pure Python, no game state: the page decides what each one mean
 import re
 
 DIRS = {
-    "left": "left", "lift": "left", "lef": "left", "leftward": "left", "leftwards": "left",
-    "right": "right", "write": "right", "rite": "right", "wright": "right", "rightward": "right",
+    "left": "left", "west": "left", "lift": "left", "lef": "left", "leftward": "left", "leftwards": "left",
+    "right": "right", "east": "right", "write": "right", "rite": "right", "wright": "right", "rightward": "right",
     "rightwards": "right",
-    "up": "up", "upward": "up", "upwards": "up", "op": "up", "hup": "up", "upper": "up", "upstairs": "up",
-    "down": "down", "downward": "down", "downwards": "down", "dawn": "down", "town": "down",
+    "up": "up", "north": "up", "upward": "up", "upwards": "up", "op": "up", "hup": "up", "upper": "up", "upstairs": "up",
+    "down": "down", "south": "down", "downward": "down", "downwards": "down", "dawn": "down", "town": "down",
     "downstairs": "down",
     "forward": "forward", "forwards": "forward", "ahead": "forward", "straight": "forward", "onward": "forward",
     "onwards": "forward",
     "back": "back", "backward": "back", "backwards": "back", "reverse": "back",
-    # the compass: fixed on the battlefield, however the camera turns (north is the top of the map as first drawn)
-    "north": "north", "northward": "north", "northwards": "north", "east": "east", "eastward": "east",
-    "eastwards": "east", "south": "south", "southward": "south", "southwards": "south", "west": "west",
-    "westward": "west", "westwards": "west",
 }
 
 NUMBERS = {
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
     "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
-    "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40, "fourty": 40, "fifty": 50, "sixty": 60,
-    "seventy": 70, "eighty": 80, "ninety": 90,
+    "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40, "fourty": 40,
     "once": 1, "twice": 2, "thrice": 3, "couple": 2, "few": 3, "single": 1,
 }
-TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fourty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80}      # "twenty five" is 25
+TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fourty": 40}      # "twenty five" is 25
 ONES = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
 # said after a direction, these are usually a number Whisper wrote as the wrong word ("Left to." is "left two")
 SOUNDALIKE = {"to": 2, "too": 2, "for": 4, "fore": 4, "ate": 8, "won": 1, "tree": 3, "free": 3}
@@ -94,12 +76,6 @@ PHRASES = [
     (r"\b(charlie|charley|charly|charlie's|charlies)\b", " _charlie_ "),
     (r"\b(delta|delta's|deltas)\b", " _delta_ "),
     (r"\b(squad|everyone|everybody|all of you|all units|team)\b", " _squad_ "),
-    # the squad's artillery piece: named like a soldier, but never part of "squad"
-    (r"\b(artillery's|artillery|artilleries|artilery|arty|our tillery|art tillery)\b", " _artillery_ "),
-    # ... and it is the squad's fifth letter: "Echo", or just "E" (not the "e" typed after a number, as in "20 e")
-    (r"\b(echo's|echoes|echos|echo|ecco|eko)\b", " _artillery_ "),
-    (r"(?<!\d )\be\b(?!')", " _artillery_ "),
-    (r"\b(cease ?fire|cease firing|hold (your )?fire|stop (firing|shooting|shelling))\b", " _stop_ "),
     (r"\b(stop listening|go to sleep|sleep|nap time|take a nap|take a break|mute|ignore me|be quiet)\b", " _sleep_ "),
     (r"\b(wake up|start listening|listen( to me)?|i'm back|i am back|unmute|hey bot|hey robot)\b", " _wake_ "),
     (r"\b(all right|alright|that's right|okay|ok|right now|right away)\b", " , "),
@@ -107,22 +83,7 @@ PHRASES = [
     # ("up to" only with more words after it, or "you up to": a command can end "up to", Whisper's "up two")
     (r"\b(what's up|what is up|whats up|wassup|sup|(you|are|were) up to|up to(?= [a-z])|you're right|"
      r"you are right|right there|right here|come on|back then|way back|let it go|let go)\b", " _chat_ "),
-    # taking cover: the nearest square with cover between it and the other squad ("run to cover" is no dash)
-    (r"\b((run|dash|sprint|hurry|rush|dive|go|get|move|head|walk|hop|jump|scramble) )?(to|into|in|behind|for|towards?) "
-     r"(the )?((nearest|closest|best|some|any|good) )?cover\b|\b(take|find|seek|grab|get) (some )?cover\b|"
-     r"\b(the )?(nearest|closest) cover\b|\bhide\b|\bduck\b", " _cover_ "),
-    # where to look: "Alpha, watch north", "Bravo, face east", "Charlie, eyes left", "Delta, turn to the west": turns
-    # it where it stands (what a soldier sees is a cone the way it faces). Not "about face" or "turn around": those
-    # are "back", below
-    (r"\b((?<!about )face|facing|look|looking|watch|watching|eyes( on)?|aim|aiming|scan|scanning|keep (an )?eye"
-     r"( out)?|turn(?! around| back))( to| towards?| at| on| over)?( the| your)?\b", " _face_ "),
     (r"\b(shoot|shoots|shooting|shooter|fire|fires|firing|blast|zap|pew( pew)*)\b", " _shoot_ "),
-    # search and destroy: "Alpha, search and destroy", "Squad, patrol", "Bravo, go hunting": it patrols the battlefield
-    # slowly by itself and fights what it finds (a "slowly" with it is part of the patrol, not the game's speed)
-    (r"\b(slowly )?((go |start )?(search|seek)( and| n| &)? destroy|(go |start )?(on )?patrol(ling)?|"
-     r"(go |start )?hunt(ing)?( (them|the enemy|the enemies|for them|for the enemy))?( down)?|"
-     r"sweep (the )?(map|area|field|battlefield)|clear (the )?(map|area|field|battlefield))"
-     r"( (through |round |around |across )?(the )?(map|area|field|battlefield))?(,? slowly)?\b", " _patrol_ "),
     (r"\b(speed it up|speed up|hurry up|hurry|go faster|faster|quicker|quickly)\b", " _faster_ "),
     (r"\b(slow it down|slow down|go slower|slower|slowly|slow)\b", " _slower_ "),
     (r"\b(hold up|hold on|hold it|hang on|stop it|stop there|stop|halt|freeze|whoa+|woah+|wait|pause|enough)\b",
@@ -160,10 +121,8 @@ MOVE_CHAT = 2
 COMMAND_CHAT = 1
 TOKEN = re.compile(r"_[a-z]+_|\d+|[a-z']+|[,.;!?:]")
 SQUAD = ("alpha", "bravo", "charlie", "delta")
-ARTILLERY = "artillery"
-NAMES = {"_alpha_": ("alpha",), "_bravo_": ("bravo",), "_charlie_": ("charlie",), "_delta_": ("delta",), "_squad_": SQUAD,
-         "_artillery_": (ARTILLERY,)}
-MAX_STEPS = 90                # meters (the battlefield is 80 wide); as in relay/battle.py
+NAMES = {"_alpha_": ("alpha",), "_bravo_": ("bravo",), "_charlie_": ("charlie",), "_delta_": ("delta",), "_squad_": SQUAD}
+MAX_STEPS = 40
 MAX_SHOTS = 10
 SHOT_SOUNDALIKE = {"laughter": "left", "lifted": "left", "writer": "right", "rider": "right", "dumb": "down"}
 
@@ -243,8 +202,7 @@ def _parse_segment(seg, out):
     shoot_again = "_shoot_" in seg and "_again_" in seg
     if shoot_again:                         # "shoot again": the last shot's way, not the last move once more
         seg = [t for t in seg if t != "_again_"]
-    # ("dir", d) | ("count", n) | ("far",) | ("cmd", kind) | ("go",) | ("not",) | ("shoot",) | ("cover",) | ("face",)
-    items = []
+    items = []          # ("dir", d) | ("count", n) | ("far",) | ("cmd", kind) | ("go",) | ("not",) | ("shoot",)
     for i, t in enumerate(seg):
         prev = seg[i - 1] if i else None
         nxt = seg[i + 1] if i + 1 < len(seg) else None
@@ -258,12 +216,6 @@ def _parse_segment(seg, out):
             items.append(("not",))
         elif t == "_shoot_":
             items.append(("shoot",))
-        elif t == "_cover_":
-            items.append(("cover",))
-        elif t == "_patrol_":
-            items.append(("patrol",))
-        elif t == "_face_":
-            items.append(("face",))
         elif t in ("go", "move", "walk", "drive", "roll"):
             items.append(("go",))
         elif _count(t) is not None:
@@ -274,22 +226,21 @@ def _parse_segment(seg, out):
     # this stretch comes before any direction ("three left, two up"), each goes with the direction after it;
     # otherwise ("left three, up two", "up three and right") each goes with the direction before it.
     kinds = [x[0] for x in items]
-    if not {"dir", "cmd", "shoot", "cover", "face", "patrol"} & set(kinds) and other:
+    if "dir" not in kinds and "cmd" not in kinds and "shoot" not in kinds and other:
         return                              # "give me one second", "let me go and see": a number or "go" in talk
     first_mod = next((i for i, k in enumerate(kinds) if k in ("count", "far")), None)
     first_dir = next((i for i, k in enumerate(kinds) if k == "dir"), None)
     prefix = first_mod is not None and (first_dir is None or first_mod < first_dir)
     # moves: moves and shots said in this stretch, which a number can go with ("shoot left twice" is two shots)
     moves, pending = [], []          # pending: modifiers waiting for the next direction
-    # shoot (face): "shoot" ("watch") was said, so the next direction is where to fire (look), not to go
-    negate = shoot = face = False
+    negate = shoot = False           # shoot: "shoot" was said, so the next direction is where to fire, not to go
     for k, it in enumerate(items):
         if it[0] == "dir":
             if negate:
-                negate, pending, shoot, face = False, [], False, False
+                negate, pending, shoot = False, [], False
                 continue
-            mv = {"kind": "shoot" if shoot else "face" if face else "move", "dir": it[1], "steps": None, "far": False}
-            shoot = face = False
+            mv = {"kind": "shoot" if shoot else "move", "dir": it[1], "steps": None, "far": False}
+            shoot = False
             for mod in pending:
                 _apply(mv, mod)
             pending = []
@@ -303,20 +254,6 @@ def _parse_segment(seg, out):
             shoot = True
         elif it[0] == "not":
             negate = True
-        elif it[0] == "face":
-            face = True
-        elif it[0] == "cover":
-            if negate:                       # "don't take cover"
-                negate = False
-                continue
-            pending = []
-            out.append({"kind": "cover"})
-        elif it[0] == "patrol":
-            if negate:                       # "don't patrol"
-                negate = False
-                continue
-            pending = []
-            out.append({"kind": "patrol"})
         elif it[0] == "cmd":
             pending = []
             out.append({"kind": it[1]})
@@ -347,7 +284,7 @@ def _parse_segment(seg, out):
             for mod in pending:
                 _apply(mv, mod)
             out.append(mv)
-    elif "go" in kinds and not {"dir", "cmd", "shoot", "cover", "face", "patrol"} & set(kinds):
+    elif "go" in kinds and "dir" not in kinds and "cmd" not in kinds and "shoot" not in kinds:
         out.append({"kind": "move", "dir": "forward", "steps": None, "far": False})
 
 
@@ -361,22 +298,15 @@ def _apply(mv, mod):
 
 
 SCREEN_DIRS = ("left", "right", "up", "down")
-COMPASS = ("north", "east", "south", "west")
-MOVE_DIRS = SCREEN_DIRS + COMPASS
 
 
 def _kept(a):
-    """What the game acts on: a move needs a name first, a way (left/right/up/down, or north/east/south/west) and a
-    number of meters; a shot, "take cover" or "search and destroy" needs a name first, and "watch" a name and a way
-    (or "back"). Everything else ("stop", "new map" ...) is kept, with or without a name, except "again"."""
+    """What the game acts on: a move needs a name first, left/right/up/down and a number of meters; a shot needs a
+    name first. Everything else ("stop", "new map" ...) is kept, with or without a name, except "again"."""
     if a["kind"] == "move":
-        return bool(a.get("who")) and a["dir"] in MOVE_DIRS and a["steps"] is not None
-    if a["kind"] in ("shoot", "cover", "patrol"):
+        return bool(a.get("who")) and a["dir"] in SCREEN_DIRS and a["steps"] is not None
+    if a["kind"] == "shoot":
         return bool(a.get("who"))
-    if a["kind"] == "shell":               # the artillery's target: at least one way (how far may be left to chance)
-        return bool(a.get("who")) and bool(a["legs"])
-    if a["kind"] == "face":
-        return bool(a.get("who")) and a["dir"] in MOVE_DIRS + ("back",)
     return a["kind"] != "again"
 
 
@@ -392,10 +322,8 @@ def parse(text):
 
 
 def incomplete(text):
-    """True if a move, a shot or "take cover" was said but parse() left it out: no name first, or a move without a
-    number. Not "watch north" without a name: "look" and "watch" come up in talk ("did you look up the address?")."""
-    return any(a["kind"] in ("move", "shoot", "cover", "shell") and not _kept(a)
-               and (a["kind"] != "move" or a["dir"] in MOVE_DIRS)
+    """True if a move or a shot was said but parse() left it out: no name first, or a move without a number."""
+    return any(a["kind"] in ("move", "shoot") and not _kept(a) and (a["kind"] == "shoot" or a["dir"] in SCREEN_DIRS)
                for a in parse_words(text))
 
 
@@ -462,41 +390,13 @@ def parse_words(text):
     for a in out:
         if tidy and a["kind"] in ("stop", "hint", "new", "restart") and tidy[-1] == a:
             continue
-        if a.get("who") == [ARTILLERY] and a["kind"] in ("shoot", "move"):
-            a = _artillery(a, tidy)
-            if a is None:
-                continue
-        if a["kind"] == "shell":
-            pass
-        elif a["kind"] == "shoot":          # a number said with a shot is how many shots
+        if a["kind"] == "shoot":            # a number said with a shot is how many shots
             a = {"kind": "shoot", "dir": a["dir"], "shots": min(MAX_SHOTS, a["steps"] or 1), "who": a.get("who")}
-        elif a["kind"] == "face":
-            a = {"kind": "face", "dir": a["dir"], "who": a.get("who")}
         tidy.append(a)
     return tidy
 
 
-_AXIS = {"left": "h", "right": "h", "east": "h", "west": "h", "up": "v", "down": "v", "north": "v", "south": "v"}
-
-
-def _artillery(a, tidy):
-    """An order said to the artillery alone. "Shoot 20 east and 10 north" was read as a shot east and a move north:
-    together they are its target, a "shell" with a leg each way (the second leg may come after a comma). A leg with no
-    number ("shoot east") has "steps": 0: how far is left to chance. Any other move is one square, whatever number was
-    said: it moves a square at a time. None: a added a leg to the target before it."""
-    way = a["dir"] in MOVE_DIRS
-    if a["kind"] == "shoot":
-        return {"kind": "shell", "legs": [{"dir": a["dir"], "steps": a["steps"] or 0}] if way else [], "who": a["who"]}
-    last = tidy[-1] if tidy else None
-    if (way and last and last["kind"] == "shell" and last.get("who") == [ARTILLERY]
-            and len(last["legs"]) == 1 and _AXIS[last["legs"][0]["dir"]] != _AXIS[a["dir"]]):
-        last["legs"].append({"dir": a["dir"], "steps": a["steps"] or 0})
-        return None
-    return {**a, "steps": 1, "far": False} if way else a
-
-
-ARROWS = {"left": "←", "right": "→", "up": "↑", "down": "↓", "forward": "⇡", "back": "⇣", "same": "⟳",
-          "north": "N", "east": "E", "south": "S", "west": "W"}
+ARROWS = {"left": "←", "right": "→", "up": "↑", "down": "↓", "forward": "⇡", "back": "⇣", "same": "⟳"}
 
 
 def describe(a):
@@ -510,10 +410,6 @@ def describe(a):
 def _describe(a):
     if a["kind"] == "shoot":
         return f"shoot-{a['dir']}" + (str(a["shots"]) if a["shots"] > 1 else "")
-    if a["kind"] == "face":
-        return f"face-{a['dir']}"
-    if a["kind"] == "shell":
-        return "shell" + "".join(f"-{g['dir']}{g['steps'] or ''}" for g in a["legs"])
     if a["kind"] != "move":
         return a["kind"]
     d = a["dir"]

@@ -47,11 +47,11 @@ function depth(x, y) { return x * N + y * C; }
 function facesCamera(nx, ny) { return nx * N + ny * C > 1e-6; }
 
 /** The canvas's transform for the level plane z meters up: what is drawn on it in meters lands where it should. */
-function onPlane(z = 0, g = ctx) {
+function onPlane(z = 0) {
   const s = viewScale(), d = view.dpr;
   const a = s * C, b = s * N * SP, c = -s * N, e = s * C * SP;
   const tx = view.w / 2 - (a * view.camX + c * view.camY), ty = view.h / 2 - (b * view.camX + e * view.camY) - z * CP * s;
-  g.setTransform(d * a, d * b, d * c, d * e, d * tx, d * ty);
+  ctx.setTransform(d * a, d * b, d * c, d * e, d * tx, d * ty);
 }
 function onScreen() { ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0); }
 
@@ -66,11 +66,9 @@ function fitCell() {
   const f = G.field;
   if (!f) return view.cell;
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  const o = COMPASS_OUT + 0.5;                                    // the compass letters round the edges, too
-  for (const [x, y, top] of [[0, 0, TALLEST], [f.w, 0, TALLEST], [0, f.h, TALLEST], [f.w, f.h, TALLEST],
-                             [f.w / 2, -o, 0], [f.w + o, f.h / 2, 0], [f.w / 2, f.h + o, 0], [-o, f.h / 2, 0]]) {
+  for (const [x, y] of [[0, 0], [f.w, 0], [0, f.h], [f.w, f.h]]) {
     const dx = x - f.w / 2, dy = y - f.h / 2;
-    for (const z of [-0.7, top]) {
+    for (const z of [-0.7, TALLEST]) {
       const X = dx * C - dy * N, Y = (dx * N + dy * C) * SP - z * CP;
       x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y);
     }
@@ -168,9 +166,6 @@ function layout() {
 // ---- which way is which -------------------------------------------------------------------------------------------
 const WAYS = ["up", "right", "down", "left"];
 const SCREEN_WAYS = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] };
-/** North, east, south and west: fixed on the battlefield (north is its top as first drawn), marked round its edges. */
-const COMPASS_WAYS = { north: "up", east: "right", south: "down", west: "left" };
-const COMPASS_OUT = 1.9;                        // the edge marks' letters: this far out from the battlefield's edges
 
 /** The way on the battlefield an order's "up" (right, down, left) means, the camera turned as it is (or is turning to):
  *  the one of the four nearest to that way on the screen. Seen corner-on, "up" is up and to the right. */
@@ -187,15 +182,9 @@ function gridWay(word) {
 }
 /** The word for a way on the battlefield, the camera as it is ("up" if it goes up the screen). */
 function screenWord(g) { return WAYS.find((w) => gridWay(w) === g) || g; }
-/** An order's ways on the screen (or the compass), as ways on the battlefield (what the match server goes by). */
+/** An order's ways on the screen, as ways on the battlefield (what the match server goes by). */
 function onField(actions) {
-  const field = (d) => (SCREEN_WAYS[d] ? gridWay(d) : COMPASS_WAYS[d] || d);
-  return actions.map((a) => {
-    if (a.kind === "shell") return { ...a, legs: (a.legs || []).map((l) => ({ ...l, dir: field(l.dir) })) };
-    if (a.kind !== "move" && a.kind !== "shoot" && a.kind !== "face") return a;
-    if (SCREEN_WAYS[a.dir]) return { ...a, dir: gridWay(a.dir) };
-    return COMPASS_WAYS[a.dir] ? { ...a, dir: COMPASS_WAYS[a.dir] } : a;
-  });
+  return actions.map((a) => ((a.kind === "move" || a.kind === "shoot") && SCREEN_WAYS[a.dir] ? { ...a, dir: gridWay(a.dir) } : a));
 }
 
 // ---- colours and light --------------------------------------------------------------------------------------------
@@ -221,12 +210,6 @@ function tint(hex, k) {
   return out;
 }
 /** How lit a wall facing (nx, ny) is. */
-/** A colour k times as bright, as a hex colour: for what shades its colour itself (drawPrism's walls, drawBall). */
-function tintHex(hex, k) {
-  const f = (c) => Math.max(0, Math.min(255, Math.round(c * k))).toString(16).padStart(2, "0");
-  const [r, g, b] = rgbOf(hex);
-  return `#${f(r)}${f(g)}${f(b)}`;
-}
 function lightOn(nx, ny) { return 0.8 + 0.2 * (nx * LX + ny * LY); }
 /** The sun's way across the screen, for highlights on round things. */
 function sunOnScreen() {
@@ -732,105 +715,8 @@ function drawGroundAll(f, now) {
     cornerMarks(z, `rgba(${c}, 0.6)`);
   });
   drawShadows(f);
-  for (const m of SHOWN) drawRing(m);
-  drawArrivals(now);
-  drawTargets(now);
+  for (const m of G.squad) drawRing(m);
   onScreen();
-}
-
-// ---- what the squad sees ------------------------------------------------------------------------------------------
-// Each soldier sees a cone the way it faces (and the squares round it), never through cover; the match server sends
-// this player only the soldiers of the other squad that theirs see (relay/battle.py, Match.sees). The ground outside
-// what this player's squad sees is under fog; where an enemy was last seen is marked a moment.
-const FOG = "rgba(8, 10, 22, 0.5)";
-const SIGHT_RAYS = 72, NEAR_RAYS = 24;          // rays across the cone, and round the rest of the near circle
-const LAST_SEEN_MS = 5000;
-const fogCanvas = document.createElement("canvas"), fogCtx = fogCanvas.getContext("2d");
-let SHOWN = [];                                  // the soldiers drawn: this player's squad, and those of the other in sight
-
-/** A soldier is drawn: one of this player's, or one of the other squad in sight (or sent by an older match server). */
-function inSight(m) { return !m.away && (m.team === MY || m.seen !== false); }    // (not the artillery still to come)
-
-/** How far from (x0, y0) along (dx, dy), at most max meters, the first square of cover is (or the battlefield's edge). */
-function sightRay(f, x0, y0, dx, dy, max) {
-  let cx = Math.floor(x0), cy = Math.floor(y0);
-  const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
-  const tdx = dx ? Math.abs(1 / dx) : Infinity, tdy = dy ? Math.abs(1 / dy) : Infinity;
-  let tx = dx ? (dx > 0 ? cx + 1 - x0 : x0 - cx) * tdx : Infinity;
-  let ty = dy ? (dy > 0 ? cy + 1 - y0 : y0 - cy) * tdy : Infinity;
-  for (;;) {
-    let t;
-    if (tx < ty) { t = tx; cx += sx; tx += tdx; } else { t = ty; cy += sy; ty += tdy; }
-    if (t >= max) return max;
-    if (cx < 0 || cy < 0 || cx >= f.w || cy >= f.h || f.solid[cy * f.w + cx]) return t;
-  }
-}
-
-/** The ground soldier m sees, as a path on g (on the ground plane): its cone out to the range, the near circle round
- *  the rest, each ray stopped by the first cover. */
-function sightPath(g, f, m, v) {
-  const x0 = m.rx + 0.5, y0 = m.ry + 0.5, a0 = m.viewAng !== undefined ? m.viewAng : 0;
-  g.moveTo(x0, y0);
-  for (let i = 0; i <= SIGHT_RAYS; i++) {
-    const a = a0 - v.half + (2 * v.half * i) / SIGHT_RAYS, dx = Math.cos(a), dy = Math.sin(a);
-    const r = sightRay(f, x0, y0, dx, dy, v.range);
-    g.lineTo(x0 + dx * r, y0 + dy * r);
-  }
-  for (let i = 0; i <= NEAR_RAYS; i++) {
-    const a = a0 + v.half + ((2 * Math.PI - 2 * v.half) * i) / NEAR_RAYS, dx = Math.cos(a), dy = Math.sin(a);
-    const r = sightRay(f, x0, y0, dx, dy, v.near);
-    g.lineTo(x0 + dx * r, y0 + dy * r);
-  }
-  g.closePath();
-}
-
-/** Fog over the ground this player's squad doesn't see (none once the round is over: all is shown then), and a mark
- *  where each soldier of the other squad was last seen. */
-function drawSight(f, now) {
-  if (!f.view || G.over) return;
-  const W = Math.round(view.w * view.dpr), H = Math.round(view.h * view.dpr), g = fogCtx;
-  if (fogCanvas.width !== W || fogCanvas.height !== H) { fogCanvas.width = W; fogCanvas.height = H; }
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.clearRect(0, 0, W, H);
-  onPlane(0, g);
-  g.globalCompositeOperation = "source-over";
-  g.fillStyle = FOG;
-  g.fillRect(0, 0, f.w, f.h);
-  g.globalCompositeOperation = "destination-out";
-  g.fillStyle = "#000";
-  for (const m of fielded(MY)) {
-    g.beginPath();
-    sightPath(g, f, m, f.view);
-    g.fill();
-  }
-  g.globalCompositeOperation = "source-over";
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(fogCanvas, 0, 0);
-  // where they were last seen: a dashed ring on the ground, fading
-  onPlane(0);
-  ctx.lineWidth = 0.07;
-  ctx.setLineDash([0.18, 0.14]);
-  for (const m of G.squad) {
-    if (m.team === MY || m.seen || m.down || !m.lostAt || now - m.lostAt > LAST_SEEN_MS) continue;
-    ctx.strokeStyle = `rgba(${TEAMS[m.team].ring}, ${0.8 * (1 - (now - m.lostAt) / LAST_SEEN_MS)})`;
-    ctx.beginPath();
-    ctx.arc(m.lostX + 0.5, m.lostY + 0.5, 0.42, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.setLineDash([]);
-  onScreen();
-  ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  for (const m of G.squad) {
-    if (m.team === MY || m.seen || m.down || !m.lostAt || now - m.lostAt > LAST_SEEN_MS) continue;
-    const [x, y] = proj(m.lostX + 0.5, m.lostY + 0.5, 0.2);
-    ctx.globalAlpha = 1 - (now - m.lostAt) / LAST_SEEN_MS;
-    ctx.fillStyle = `rgb(${TEAMS[m.team].ring})`;
-    ctx.fillText("?", x, y);
-  }
-  ctx.globalAlpha = 1;
-  ctx.textAlign = "start";
 }
 
 /** Brackets at the corners of a zone. */
@@ -868,7 +754,7 @@ function drawShadows(f) {
       ctx.arc(x + ox * 0.8, y + oy * 0.8, r, 0, Math.PI * 2);
     }
   }
-  for (const m of SHOWN) {
+  for (const m of G.squad) {
     const x = m.rx + 0.5 + (m.down ? -0.1 : 0.18), y = m.ry + 0.5 + (m.down ? 0 : 0.24);
     ctx.moveTo(x + 0.26, y);
     ctx.ellipse(x, y, 0.26, 0.2, 0.6, 0, Math.PI * 2);
@@ -881,22 +767,6 @@ function drawShadows(f) {
 function drawRing(m) {
   if (m.down) return;
   const c = TEAMS[m.team].ring, x = m.rx + 0.5, y = m.ry + 0.5;
-  if (m.art) {                                       // the artillery's: wider, and it fills as the gun loads
-    ctx.strokeStyle = `rgba(${c}, 0.5)`;
-    ctx.lineWidth = 0.07;
-    ctx.beginPath();
-    ctx.arc(x, y, 0.85, 0, Math.PI * 2);
-    ctx.stroke();
-    const k = loading(m, performance.now());
-    if (m.mission) {
-      ctx.strokeStyle = k > 0.85 ? "rgba(255, 96, 86, 0.95)" : `rgba(${c}, 0.95)`;
-      ctx.lineWidth = 0.13;
-      ctx.beginPath();
-      ctx.arc(x, y, 0.85, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.02, k));
-      ctx.stroke();
-    }
-    return;
-  }
   ctx.strokeStyle = `rgba(${c}, 0.95)`;
   ctx.lineWidth = 0.07;
   ctx.beginPath();
@@ -1030,209 +900,12 @@ function drawSoldier(m, now, alpha = 1) {
   ctx.globalAlpha = 1;
 }
 
-// ---- the artillery ------------------------------------------------------------------------------------------------
-const STEEL = "#3d4248", TYRE = "#1c1b19";
-
-/** Where your artillery will set down, while it's still to come: a dashed ring in your colour, turning. And for a
- *  moment after any artillery in sight has come, a ring widening from it. (Drawn on the ground, with the rings.) */
-function drawArrivals(now) {
-  for (const m of G.squad) {
-    if (!m.art || m.down) continue;
-    const c = TEAMS[m.team].ring, x = m.rx + 0.5, y = m.ry + 0.5;
-    if (m.away && m.team === MY) {
-      const turn = now / 900;
-      ctx.strokeStyle = `rgba(${c}, 0.75)`;
-      ctx.lineWidth = 0.08;
-      ctx.setLineDash([0.3, 0.22]);
-      ctx.beginPath();
-      ctx.arc(x, y, 0.85, turn, turn + Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = `rgba(${c}, 0.1)`;
-      ctx.beginPath();
-      ctx.arc(x, y, 0.85, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (!m.away && inSight(m) && m.arrivedAt && now - m.arrivedAt < 900) {
-      const k = (now - m.arrivedAt) / 900;
-      ctx.strokeStyle = `rgba(${c}, ${0.8 * (1 - k)})`;
-      ctx.lineWidth = 0.12 * (1 - k) + 0.03;
-      ctx.beginPath();
-      ctx.arc(x, y, 0.85 + 1.6 * k, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  }
-}
-
-/** How far through its loading the artillery piece m is: 0 just ordered (or just fired), 1 as it fires. The match server
- *  says how long is left; the page counts on from there (not during the time to give orders: nothing loads yet). */
-function loading(m, now) {
-  const ms = m.mission;
-  if (!ms) return 0;
-  const wait = Math.max(0, ms.wait - (G.plan ? 0 : now - ms.at));
-  return 1 - Math.min(1, wait / ART_DELAY_MS);
-}
-
-/** Your artillery's target: a red mark on its square, pulsing, and the four squares beside it that the shell also
- *  hits, outlined (a plus). (Drawn on the ground, with the rings.) */
-function drawTargets(now) {
-  for (const m of G.squad) {
-    const ms = m.mission;
-    if (!m.art || m.team !== MY || m.down || !ms || ms.tx < 0) continue;
-    const x = ms.tx + 0.5, y = ms.ty + 0.5, pulse = 0.5 + 0.5 * Math.sin(now / 150);
-    ctx.fillStyle = `rgba(255, 96, 86, ${0.07 + 0.05 * pulse})`;
-    ctx.fillRect(ms.tx - 1, ms.ty, 3, 1);
-    ctx.fillRect(ms.tx, ms.ty - 1, 1, 1);
-    ctx.fillRect(ms.tx, ms.ty + 1, 1, 1);
-    ctx.strokeStyle = "rgba(255, 96, 86, 0.5)";
-    ctx.lineWidth = 0.05;
-    ctx.beginPath();                                           // the plus's outline, round its twelve corners
-    const c = [[0, -1], [1, -1], [1, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2], [0, 1], [-1, 1], [-1, 0], [0, 0]];
-    c.forEach(([dx, dy], i) => (i ? ctx.lineTo(ms.tx + dx, ms.ty + dy) : ctx.moveTo(ms.tx + dx, ms.ty + dy)));
-    ctx.closePath();
-    ctx.stroke();
-    ctx.strokeStyle = `rgba(255, 96, 86, ${0.6 + 0.35 * pulse})`;
-    ctx.lineWidth = 0.09;
-    ctx.beginPath();
-    ctx.arc(x, y, 0.42 + 0.06 * pulse, 0, Math.PI * 2);
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      ctx.moveTo(x + dx * 0.25, y + dy * 0.25);
-      ctx.lineTo(x + dx * 0.75, y + dy * 0.75);
-    }
-    ctx.stroke();
-  }
-}
-
-/** A squad's artillery piece: a field gun in its squad's colour, on two wheels, its trail's legs spread behind it and
- *  a shield in front. It turns to its target. Loading, its barrel comes up from level to firing height over the six
- *  seconds (its ring on the ground fills meanwhile); as it fires the barrel kicks back, a flash at the muzzle, and
- *  drops to load again. Down, it sags, faded. Its parts are drawn back to front, like a soldier's. */
-function drawArtillery(m, now, alpha = 1) {
-  const P = TEAMS[m.team], X = m.rx + 0.5, Y = m.ry + 0.5, ms = m.mission;
-  let ang = Math.atan2(DIRS[m.facing].dy, DIRS[m.facing].dx);
-  if (ms && ms.tx >= 0 && (ms.tx !== m.x || ms.ty !== m.y)) ang = Math.atan2(ms.ty - m.ry, ms.tx - m.rx);
-  const dt = Math.min(0.1, Math.max(0, (now - (m.gunAt ?? now)) / 1000));
-  if (alpha === 1) {                                             // (the faint second pass draws it as it stands)
-    m.gunAt = now;
-    if (m.gunAng == null) m.gunAng = ang;
-    const turn = Math.atan2(Math.sin(ang - m.gunAng), Math.cos(ang - m.gunAng));
-    m.gunAng += turn * Math.min(1, dt * 5);
-    const k = loading(m, now);
-    const fresh = m.firedAt && now - m.firedAt < 700;            // just fired: the barrel stays up a moment
-    const want = m.down ? -0.1 : fresh ? 0.92 : ms ? 0.14 + 0.78 * k * k * (3 - 2 * k) : 0.14;     // radians above level
-    if (m.elev == null) m.elev = want;
-    m.elev += (want - m.elev) * Math.min(1, dt * 8);
-  }
-  const fired = m.firedAt ? (now - m.firedAt) / 1000 : 9;
-  const kick = fired < 0.5 ? 0.32 * (1 - fired / 0.5) : 0;
-  const a = m.gunAng ?? ang, el = m.elev ?? 0.14, ce = Math.cos(el), se = Math.sin(el);
-  const fx = Math.cos(a), fy = Math.sin(a), rx = -fy, ry = fx;
-  const K = 1.3;                                                 // its size: the measures below are of a smaller gun
-  const at = (u, w, z) => [X + (fx * u + rx * w) * K, Y + (fy * u + ry * w) * K, z * K];
-  const parts = [];
-  const part = (p, bias, draw) => parts.push({ d: depth(p[0], p[1]) + bias, draw });
-  const seg = (p, q, w, color, bias = 0) =>
-    part([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], bias, () => drawLine3(p, q, w * K, color));
-  const paint = P.body, dark = tint(P.body, 0.68);
-
-  for (const side of [-1, 1]) {                                  // the trail's legs, a spade at the end of each
-    seg(at(-0.05, side * 0.1, 0.36), at(-0.95, side * 0.34, 0.07), 0.09, dark);
-    seg(at(-0.92, side * 0.33, 0.07), at(-1.06, side * 0.37, 0.02), 0.15, STEEL, 0.001);
-  }
-  seg(at(0, -0.44, 0.28), at(0, 0.44, 0.28), 0.08, STEEL, -0.001);                    // the axle
-  for (const side of [-1, 1]) {                                  // the wheels
-    const hub = at(0, side * 0.44, 0.28), cap = at(0, side * 0.5, 0.28);
-    part(hub, 0.001, () => {
-      drawBall(hub[0], hub[1], hub[2], 0.28 * K, TYRE);
-      drawBall(cap[0], cap[1], cap[2], 0.1 * K, tintHex(P.body, 0.68));
-    });
-  }
-  if (!m.down) {                                                 // the shield
-    const base = [at(0.14, -0.38, 0), at(0.2, -0.38, 0), at(0.2, 0.38, 0), at(0.14, 0.38, 0)].map((p) => [p[0], p[1]]);
-    part(at(0.17, 0, 0), 0.002, () => drawPrism(base, 0.32 * K, 0.98 * K, paint, tint(paint, 1.1)));
-  }
-  const pivot = 0.6, on = (u) => at(u * ce, 0, pivot + u * se);  // along the barrel, from its pivot over the axle
-  const breech = on(-0.34 - kick), muzzle = on(1.3 - kick);
-  seg(breech, on(0.22 - kick), 0.21, STEEL, 0.004);              // the breech
-  seg(on(-0.1), on(0.5), 0.15, dark, 0.003);                     // the cradle, which stays put as the barrel kicks
-  seg(breech, muzzle, 0.11, STEEL, 0.005);                       // the barrel
-  seg(on(1.14 - kick), muzzle, 0.16, STEEL, 0.006);              // the muzzle brake
-  if (fired < 0.16 && !m.down) {                                 // the flash
-    const tip = on(1.45);
-    part(tip, 5, () => {
-      const [x, y] = proj(tip[0], tip[1], tip[2]), s = viewScale(), big = 1 - fired / 0.16;
-      ctx.fillStyle = "rgba(255, 190, 90, 0.55)";
-      circle(x, y, Math.max(5, 0.55 * big * s));
-      ctx.fillStyle = "#fff3c4";
-      circle(x, y, Math.max(2.5, 0.26 * big * s));
-    });
-  }
-  ctx.globalAlpha = (m.down ? 0.55 : 1) * alpha;
-  parts.sort((p, q) => p.d - q.d);
-  for (const p of parts) p.draw();
-  ctx.globalAlpha = 1;
-}
-
-/** The artillery's shells in flight: each a dark shell on a high arc, a streak behind it, its shadow on the ground. */
-function drawShells() {
-  for (const s of G.shells) {
-    const at = (p) => {
-      const far = Math.hypot(s.tx - s.sx, s.ty - s.sy), top = Math.min(16, 3 + far * 0.28);
-      return [s.sx + 0.5 + (s.tx - s.sx) * p, s.sy + 0.5 + (s.ty - s.sy) * p, 0.9 * (1 - p) + 4 * top * p * (1 - p)];
-    };
-    const head = at(s.p), tail = at(Math.max(0, s.p - 0.045));
-    onPlane(0);
-    ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
-    ctx.beginPath();
-    ctx.arc(head[0], head[1], 0.2, 0, Math.PI * 2);
-    ctx.fill();
-    onScreen();
-    drawLine3(tail, head, 0.2, `rgba(${TEAMS[s.team].tracer}, 0.4)`);
-    drawBall(head[0], head[1], head[2], 0.14, "#2a2c30");
-  }
-}
-
-/** Where a shell has just landed: a flash, a ring spreading over the ground as wide as the blast, and smoke rising
- *  off it. */
-function drawBlasts(now) {
-  G.blasts = G.blasts.filter((b) => now - b.at < 1500);
-  for (const b of G.blasts) {
-    const life = (now - b.at) / 1500, s = viewScale();
-    for (const [dx, dy, r, lag] of [[0, 0, 0.75, 0], [0.45, -0.2, 0.55, 0.12], [-0.4, 0.25, 0.5, 0.2]]) {     // the smoke
-      const u = Math.max(0, life - lag) / (1 - lag);
-      if (u <= 0) continue;
-      const [x, y] = proj(b.x + dx, b.y + dy, 0.5 + 2.6 * u);
-      ctx.fillStyle = `rgba(58, 52, 46, ${0.6 * (1 - u)})`;
-      circle(x, y, r * (0.7 + 0.9 * u) * s);
-    }
-    if (life >= 0.5) continue;
-    const t = life * 2;
-    onPlane(0.02);
-    ctx.fillStyle = `rgba(36, 28, 20, ${0.4 * (1 - t)})`;
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, 0.95, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = `rgba(255, 200, 120, ${0.9 * (1 - t)})`;
-    ctx.lineWidth = 0.05 + 0.16 * (1 - t);
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, 0.3 + (ART_BLAST - 0.3) * Math.min(1, t * 1.6), 0, Math.PI * 2);
-    ctx.stroke();
-    onScreen();
-    if (t < 0.35) {
-      const [x, y] = proj(b.x, b.y, 0.7), k = 1 - t / 0.35;
-      ctx.fillStyle = `rgba(255, 170, 70, ${0.55 * k})`;
-      circle(x, y, (0.9 + 3.4 * t) * s);
-      ctx.fillStyle = `rgba(255, 240, 190, ${0.95 * k})`;
-      circle(x, y, (0.5 + 1.8 * t) * s);
-    }
-  }
-}
-
 // ---- shots, sparks, names, bubbles, the compass --------------------------------------------------------------------
 function drawBolts() {
   for (const b of G.bolts) {
-    const team = b.by ? b.by.team : b.team;                       // tracers in the shooter's squad's colour
-    const hx = b.sx + 0.5 + b.ux * b.d, hy = b.sy + 0.5 + b.uy * b.d, tail = Math.min(b.d, 0.9);
-    const head = [hx, hy, 1.38], back = [hx - b.ux * tail, hy - b.uy * tail, 1.38];
+    const D = DIRS[b.dir], team = b.by ? b.by.team : b.team;      // tracers in the shooter's squad's colour
+    const hx = b.sx + 0.5 + D.dx * b.d, hy = b.sy + 0.5 + D.dy * b.d, tail = Math.min(b.d, 0.9);
+    const head = [hx, hy, 1.38], back = [hx - D.dx * tail, hy - D.dy * tail, 1.38];
     drawLine3(back, head, 0.22, `rgba(${TEAMS[team].tracer}, 0.45)`);
     drawLine3(back, head, 0.07, "#fff6d8");
   }
@@ -1251,84 +924,33 @@ function drawParticles() {
 
 /** Each soldier's name, in its squad's colours: under its feet zoomed in, its first letter in a badge by its head
  *  zoomed out. Bright for your soldier spoken to last, and for a moment for any you just named. */
-const LETTER_UP = 17;                      // pixels from a soldier's hitpoints up to the middle of its letter's badge
 function drawTags(now) {
   const s = viewScale(), full = s >= 40;
+  ctx.font = `700 ${full ? 12 : 10}px "Segoe UI", system-ui, sans-serif`;
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
-  // your artillery while it's still to come: when, over where it will set down (first: the soldiers' letters and
-  // names go over it)
-  ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
   for (const m of G.squad) {
-    if (!m.art || !m.away || m.team !== MY || m.down) continue;
-    const left = Math.ceil(Math.max(0, m.away.ms - (G.plan ? 0 : now - m.away.at)) / 1000);
-    const text = !full ? `E ${left} s` : G.plan ? `Artillery · ${left} s after Go` : `Artillery in ${left} s`;
-    const [x, y] = proj(m.rx + 0.5, m.ry + 0.5, 0.9), w = ctx.measureText(text).width + 12;
-    ctx.fillStyle = "rgba(10, 12, 26, 0.8)";
-    roundRect(ctx, x - w / 2, y - 8, w, 16, 7);
-    ctx.fill();
-    ctx.fillStyle = TEAMS[m.team].tagText;
-    ctx.fillText(text, x, y + 0.5);
-  }
-  for (const m of SHOWN) {
-    ctx.font = `700 ${full ? 12 : 10}px "Segoe UI", system-ui, sans-serif`;
     const P = TEAMS[m.team], hot = m.team === MY && !m.down && (m === G.focus[MY] || now - m.calledAt < 1500);
     ctx.globalAlpha = m.down ? 0.6 : 1;
     ctx.fillStyle = hot ? P.hot : P.tag;
     if (full) {
-      const name = m.art ? `${m.label} · E` : m.label;             // the artillery answers to "Echo" and "E" too
-      const text = m.down ? `${name} ✕` : name, w = ctx.measureText(text).width + 12, h = 17;
+      const text = m.down ? `${m.label} ✕` : m.label, w = ctx.measureText(text).width + 12, h = 17;
       const [x, y0] = proj(m.rx + 0.5, m.ry + 0.5, 0), y = y0 + 0.45 * s * SP + 2;
       roundRect(ctx, x - w / 2, y, w, h, 8);
       ctx.fill();
       ctx.fillStyle = hot ? "#10131f" : P.tagText;
       ctx.fillText(text, x, y + h / 2 + 0.5);
-    } else {                                // seen from far: its letter in a badge over its head, above its hitpoints
-      const [x, hy] = proj(m.rx + 0.5, m.ry + 0.5, m.down ? 0.3 : 2.1), r = 9, y = hy - (m.down ? 4 : LETTER_UP);
-      ctx.beginPath();
-      ctx.arc(x, y, r + 1.5, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(10, 12, 26, 0.85)";             // a dark rim, so it stands out on any ground
-      ctx.fill();
+    } else {
+      const [hx, hy] = proj(m.rx + 0.5, m.ry + 0.5, m.down ? 0.3 : 1.9), x = hx - 9, y = hy - 4, r = 6.5;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fillStyle = hot ? P.hot : P.tag;
       ctx.fill();
       ctx.fillStyle = hot ? "#10131f" : P.tagText;
-      ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(m.art ? "E" : m.label[0], x, y + 0.5);      // (the artillery: Echo, not another "A")
+      ctx.fillText(m.label[0], x, y + 0.5);
     }
   }
   ctx.globalAlpha = 1;
-  // your artillery on a fire mission: how long till its next shell, and how many are left, over its hitpoints
-  ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
-  for (const m of SHOWN) {
-    const ms = m.mission;
-    if (!m.art || m.down || !ms || m.team !== MY) continue;
-    const wait = Math.max(0, ms.wait - (G.plan ? 0 : now - ms.at));
-    const text = `${G.plan ? "loads on Go" : `fires in ${Math.ceil(wait / 1000)} s`} · ${ms.left} left`;
-    const [x, y0] = proj(m.rx + 0.5, m.ry + 0.5, 2.1), w = ctx.measureText(text).width + 12;
-    const y = full ? y0 : y0 - LETTER_UP - 6;                 // (seen from far: above its letter)
-    ctx.fillStyle = "rgba(10, 12, 26, 0.8)";
-    roundRect(ctx, x - w / 2, y - 26, w, 16, 7);
-    ctx.fill();
-    ctx.fillStyle = "#ffd9c8";
-    ctx.fillText(text, x, y - 17.5);
-  }
   ctx.textAlign = "start";
-  // hitpoints: a bar each over its head, green (red on its last), flashing a moment when it's hit
-  const bw = full ? 9 : 6, bh = full ? 4 : 3, gap = 2;
-  for (const m of SHOWN) {
-    if (m.down || m.hp == null) continue;
-    const [hx, hy] = proj(m.rx + 0.5, m.ry + 0.5, 2.1), w = HITPOINTS * bw + (HITPOINTS - 1) * gap;
-    const flash = m.hurtAt && now - m.hurtAt < 500 && Math.floor((now - m.hurtAt) / 100) % 2 === 0;
-    ctx.fillStyle = "rgba(10, 12, 26, 0.75)";
-    roundRect(ctx, hx - w / 2 - 2, hy - bh / 2 - 2, w + 4, bh + 4, 3);
-    ctx.fill();
-    for (let i = 0; i < HITPOINTS; i++) {
-      ctx.fillStyle = i >= m.hp ? "rgba(255, 255, 255, 0.14)" : flash ? "#ffffff" : m.hp === 1 ? "#ff5d6c" : "#7ee081";
-      ctx.fillRect(hx - w / 2 + i * (bw + gap), hy - bh / 2, bw, bh);
-    }
-  }
 }
 
 function drawBubble(b, now) {
@@ -1355,40 +977,6 @@ function drawBubble(b, now) {
 }
 
 /** Bottom left: which way on the battlefield each word of an order sends a soldier, the camera as it is. */
-/** N, E, S and W round the battlefield: an arrow on the ground out from the middle of each edge, and its letter, upright
- *  however the camera turns. North is gold. */
-function drawMapCompass(f) {
-  const marks = [["N", f.w / 2, 0, 0, -1], ["E", f.w, f.h / 2, 1, 0], ["S", f.w / 2, f.h, 0, 1], ["W", 0, f.h / 2, -1, 0]];
-  onPlane(0);
-  for (const [k, x, y, dx, dy] of marks) {
-    const ax = x + dx * 0.3, ay = y + dy * 0.3, bx = x + dx * 1.05, by = y + dy * 1.05;
-    ctx.fillStyle = k === "N" ? "rgba(255, 209, 102, 0.85)" : "rgba(201, 205, 234, 0.55)";
-    ctx.beginPath();
-    ctx.moveTo(bx, by);
-    ctx.lineTo(ax - dy * 0.45, ay + dx * 0.45);
-    ctx.lineTo(ax + dy * 0.45, ay - dx * 0.45);
-    ctx.closePath();
-    ctx.fill();
-  }
-  onScreen();
-  ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  for (const [k, x, y, dx, dy] of marks) {
-    const [px, py] = proj(x + dx * COMPASS_OUT, y + dy * COMPASS_OUT, 0);
-    ctx.fillStyle = "rgba(14, 16, 34, 0.8)";
-    circle(px, py, 10);
-    ctx.strokeStyle = k === "N" ? "#ffd166" : "rgba(201, 205, 234, 0.6)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(px, py, 10, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = k === "N" ? "#ffd166" : "#c9cdea";
-    ctx.fillText(k, px, py + 0.5);
-  }
-  ctx.textAlign = "start";
-}
-
 function drawCompass() {
   const cx = 62, cy = view.h - 62, R = 46;
   ctx.fillStyle = "rgba(14, 16, 34, 0.72)";
@@ -1422,70 +1010,30 @@ function drawCompass() {
     ctx.stroke();
     ctx.fillText(word, cx + vx * 34, cy + vy * 34);
   }
-  // north, on the rim: the battlefield's (its edges are marked N, E, S, W)
-  const n = DIRS.up;
-  let nx = n.dx * C - n.dy * N, ny = (n.dx * N + n.dy * C) * SP;
-  const nl = Math.hypot(nx, ny) || 1;
-  nx /= nl; ny /= nl;
-  ctx.fillStyle = "#ffd166";
-  circle(cx + nx * R, cy + ny * R, 7.5);
-  ctx.fillStyle = "#17191c";
-  ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText("N", cx + nx * R, cy + ny * R + 0.5);
   ctx.textAlign = "start";
 }
 
 // ---- a frame ------------------------------------------------------------------------------------------------------
-const ghostCanvas = document.createElement("canvas"), ghostCtx = ghostCanvas.getContext("2d");
-
 function draw(now) {
   const f = G.field;
   onScreen();
   ctx.clearRect(0, 0, view.w, view.h);
   if (!f) return;
   if (!f.items) buildScene(f);
-  SHOWN = G.squad.filter(inSight);
   drawGroundAll(f, now);
-  drawSight(f, now);
-  drawMapCompass(f);
   // everything standing up, the farthest first
   const list = [];
   for (const it of f.items) list.push({ d: it.depthOf ? it.depthOf() : depth(it.x + 0.5, it.y + 0.5), draw: it.draw });
-  const drawUnit = (m, t, alpha) => (m.art ? drawArtillery(m, t, alpha) : drawSoldier(m, t, alpha));
-  for (const m of SHOWN) list.push({ d: depth(m.rx + 0.5, m.ry + 0.5) + 0.001, draw: (t) => drawUnit(m, t, 1) });
+  for (const m of G.squad) list.push({ d: depth(m.rx + 0.5, m.ry + 0.5) + 0.001, draw: (t) => drawSoldier(m, t) });
   list.sort((a, b) => a.d - b.d);
   for (const it of list) it.draw(now);
-  // every soldier drawn and standing, faintly, over whatever stands in front of it: one behind a building or a tree
-  // is not lost from view (it is in sight of the squad; only the camera hides it). Where it is seen, it is drawn over
-  // itself and looks the same: they are drawn whole on a spare canvas, the farthest first, and that is laid over
-  // the picture faintly (drawn faintly part by part, a soldier's own far side would show through it).
-  const up = SHOWN.filter((m) => !m.down).sort((a, b) => depth(a.rx, a.ry) - depth(b.rx, b.ry));
-  if (up.length) {
-    if (ghostCanvas.width !== canvas.width || ghostCanvas.height !== canvas.height) {
-      ghostCanvas.width = canvas.width;
-      ghostCanvas.height = canvas.height;
-    }
-    const main = ctx;
-    ctx = ghostCtx;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, ghostCanvas.width, ghostCanvas.height);
-    onScreen();
-    try {
-      for (const m of up) drawUnit(m, now, 1);
-    } finally {
-      ctx = main;
-    }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalAlpha = 0.3;
-    ctx.drawImage(ghostCanvas, 0, 0);
-    ctx.globalAlpha = 1;
-    onScreen();
-  }
+  // every soldier standing, faintly, over whatever stands in front of it: one behind a building or a tree is not lost
+  // from view (every soldier is in sight in this battle; the camera only hides it). Where it is seen, it is drawn over
+  // itself and looks the same.
+  for (const m of G.squad) if (!m.down) drawSoldier(m, now, 0.3);
   drawBolts();
-  drawShells();
-  drawBlasts(now);
   drawParticles();
   drawTags(now);
-  for (const m of SHOWN) drawBubble(m, now);
+  for (const m of G.squad) drawBubble(m, now);
   drawCompass();
 }
