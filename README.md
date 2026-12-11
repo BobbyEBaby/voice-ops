@@ -145,9 +145,9 @@ hears, and none has a name or a way in it, so an answer can't move anyone.
 
 Chat isn't taken as commands. A move needs a name, a way and a number, a long sentence of other words is ignored, and
 everyday phrases such as "you're right" and "what's up" never count. "Stop", "undo" and the rest are single words,
-though, so say "stop listening" (or press M) when you're talking to someone. **Push to talk** is on when the game
-starts: your squad hears you only while you hold V. The button by the microphone's switches it off, so the squad
-listens all the time, till you close the game.
+though, so say "stop listening" (or press M) when you're talking to someone. **Push to talk** is off when the game
+starts: the squad listens all the time. The button by the microphone's switches it on, and then your squad hears
+you only while you hold V, till you switch it off or close the game.
 
 Left, right, up and down always mean as seen on the screen, however the camera is turned: each sends a soldier along
 the battlefield's lines, the way nearest to that way on your screen. From the starting view, corner-on, "up" is up and

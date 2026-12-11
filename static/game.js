@@ -694,9 +694,9 @@ async function sayLine(kind, i, m) {
   return true;
 }
 
-// ptt: push to talk. On at every start: the squad hears the player only while they hold V. Its button (by the
-// microphone's) switches it off, and on again, till the game closes.
-const settings = { voice: true, ptt: true };
+// ptt: push to talk. Off at every start: the squad listens all the time. Its button (by the microphone's) switches
+// it on, and off again, till the game closes: then the squad hears the player only while they hold V.
+const settings = { voice: true, ptt: false };
 
 // ---- the microphone and the game's server -----------------------------------------------------------------------
 // held: V is down (push to talk); tailUntil: heard till then after it's let go; pre: the sound from just before it
@@ -1006,6 +1006,9 @@ function showPtt() {
   ui.pttBtn.setAttribute("aria-pressed", settings.ptt ? "true" : "false");
   ui.pttBtn.classList.toggle("held", settings.ptt && mic.held);
   ui.pttSub.textContent = settings.ptt ? (mic.held ? "V · talking" : "V · on") : "V · off";
+  ui.pttBtn.title = settings.ptt
+    ? "Push to talk is on: your squad hears you only while you hold V. Click to switch it off"
+    : "Push to talk is off: your squad listens all the time. Click to switch it on";
 }
 
 function toggleMic() {
