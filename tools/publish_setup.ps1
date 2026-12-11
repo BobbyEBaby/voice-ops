@@ -18,7 +18,11 @@ if (-not (Test-Path $Exe)) { throw "No $Exe yet: run tools\make_setup.ps1 first.
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $env:GIT_TERMINAL_PROMPT = "0"; $env:GCM_INTERACTIVE = "never"
-$cred = "protocol=https`nhost=github.com`n`n" | & git.exe credential fill
+$psi = New-Object Diagnostics.ProcessStartInfo "git.exe", "credential fill"      # (asked by hand: PowerShell's pipe alters the lines)
+$psi.UseShellExecute = $false; $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.CreateNoWindow = $true
+$git = [Diagnostics.Process]::Start($psi)
+$git.StandardInput.Write("protocol=https`nhost=github.com`n`n"); $git.StandardInput.Close()
+$cred = $git.StandardOutput.ReadToEnd() -split "`r?`n"; $git.WaitForExit()
 $token = ($cred | Where-Object { $_ -like "password=*" }) -replace "^password=", ""
 if (-not $token) { throw "git has no GitHub sign-in on this PC." }
 $H = @{ Authorization = "Bearer $token"; Accept = "application/vnd.github+json"; "User-Agent" = "voice-ops-publish" }
