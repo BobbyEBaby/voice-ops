@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Ops</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='none' stroke='%23ff8a5c' stroke-width='2.2'/%3E%3Cline x1='6' y1='10' x2='3.5' y2='6' stroke='%232a2a24' stroke-width='1'/%3E%3Ccircle cx='3.5' cy='6' r='2' fill='%2378e3a6'/%3E%3Crect x='16' y='17' width='13' height='2.6' rx='1.3' fill='%2317191c'/%3E%3Crect x='6' y='11.5' width='4' height='9' rx='1' fill='%236a5836'/%3E%3Cellipse cx='15' cy='16' rx='5.6' ry='9.2' fill='%23c8a66a' stroke='%2386693c' stroke-width='1'/%3E%3Ccircle cx='15' cy='16' r='5.2' fill='%23a88b55'/%3E%3Ccircle cx='15' cy='16' r='3.8' fill='none' stroke='%23ff8a5c' stroke-width='1.4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="hud">
+  <h1>Voice Ops <span id="build" class="build" title="This copy's version (version.txt): each start gets the latest" hidden></span></h1>
+  <div class="stats">
+    <div class="stat"><span class="label">Round</span><span id="round" class="value">–</span></div>
+    <div class="stat"><span class="label">Time</span><span id="time" class="value">0.0</span></div>
+    <div class="stat"><span class="label"><span class="t0">Orange</span> – <span class="t1">Blue</span></span><span id="score" class="value">0 – 0</span></div>
+    <div class="stat"><span class="label">Your squad</span><span id="mine" class="value">4/4</span></div>
+    <div class="stat"><span class="label">Theirs</span><span id="theirs" class="value">4/4</span></div>
+    <div class="stat"><span class="label">Commands</span><span id="cmds" class="value">0</span></div>
+  </div>
+  <button id="quitBtn" class="quit-btn" type="button" title="Stop the game and close this window">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M6.3 6.6a8 8 0 1 0 11.4 0"/></svg>
+    Quit
+  </button>
+</header>
+
+<main>
+  <div id="stage">
+    <canvas id="field" aria-label="The battlefield"></canvas>
+    <div id="banner" hidden></div>
+    <div id="plan" class="plan" hidden>
+      <span id="planText"></span>
+      <button id="readyBtn" type="button" title="Done giving orders: start the round now">Ready</button>
+    </div>
+  </div>
+
+  <aside>
+    <section class="card">
+      <h2>Battle</h2>
+      <p id="matchInfo" class="match-info">Connecting…</p>
+    </section>
+
+    <section class="card mic">
+      <button id="micBtn" class="mic-btn" type="button" aria-pressed="false" title="Microphone on/off (M)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12h-2Z"/></svg>
+      </button>
+      <div class="mic-text">
+        <div id="micState" class="mic-state">Not started</div>
+        <div class="meter"><div id="meter"></div></div>
+        <button id="pttBtn" class="ptt-btn" type="button" aria-pressed="true" title="Push to talk: switched on, your squad hears you only while you hold V">Push to talk <small id="pttSub">V · on</small></button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Heard</h2>
+      <p id="heardText" class="heard-text muted">Say “Alpha, right three meters”, “Bravo, shoot up”, “Squad, down two”…</p>
+      <div id="heardChips" class="chips"></div>
+    </section>
+
+    <section class="card">
+      <h2>Squad</h2>
+      <div id="squad" class="squad"></div>
+    </section>
+
+    <form id="typeForm" class="card type-form" autocomplete="off">
+      <input id="typeBox" type="text" placeholder="…or type a command" aria-label="Type a command">
+      <button type="submit">Send</button>
+    </form>
+
+    <section class="card help">
+      <h2>Say</h2>
+      <dl>
+        <dt>“Alpha, left three meters”</dt><dd>a name first, then a way and how many meters (“meters” optional): it goes to that square, round anything in the way. Up, down, left and right are on your screen (from the start, up is up and to the right): the compass at the bottom left shows them as the camera turns</dd>
+        <dt>“Alpha, east ten”</dt><dd>north, east, south and west are fixed on the map, whichever way the camera turns: the letters round its edges show them (north in gold)</dd>
+        <dt>“Bravo, take cover” “Alpha, east ten and take cover”</dt><dd>to the nearest square next to cover, best with the cover between it and the enemy (up to 12 meters' walk), after any moves before it. Also “get behind cover”, “run to cover”, “hide”</dd>
+        <dt>“Alpha, search and destroy” “Squad, patrol”</dt><dd>it patrols the battlefield by itself, slowly, a few meters at a time, stopping to look round, toward the places your squad hasn't been lately (leaning toward the enemy's side), and fights whatever it finds. Its next move, cover, watch, stop or undo ends it. Also “go hunting”, “sweep the map”, “seek and destroy”</dd>
+        <dt>“Alpha, watch north” “Bravo, face east”</dt><dd>turns it where it stands, and it holds there. Each soldier sees a cone the way it faces, never through cover: you see the enemy only while one of yours does</dd>
+        <dt>“Bravo, left two, then up four”</dt><dd>queues both, one after the other</dd>
+        <dt>“Alpha right two, Charlie up one”</dt><dd>orders for two soldiers in one go</dd>
+        <dt>“Alpha and Bravo, down one” “Squad, up two”</dt><dd>several, or all four</dd>
+        <dt>“right three” “Alpha, right”</dt><dd>moves nothing: always a name and how many meters</dd>
+        <dt>“Delta, shoot left” …</dt><dd>fires straight that way, at once, until it hits cover. Three hits take a soldier out (the bars over its head). Your soldiers also fight by themselves: they fire at enemies they see, at any angle, on the move too, and take cover when idle or hit</dd>
+        <dt>“Delta, shoot” “Delta, shoot twice”</dt><dd>fires the way that soldier faces</dd>
+        <dt>“Artillery, shoot 20 east and 10 north”</dt><dd>your field gun (key 5), which also answers to “Echo” or just “E” (“Echo, shoot east”): it shells the square that many meters from where it stands, anywhere on the battlefield, over cover. It loads for 6 seconds (its barrel comes up, its ring fills), fires, and fires again every 6 seconds, 5 shells in all. A shell hits its square and the four beside it (above, below, left, right): an enemy on its square is out, one on the four takes a hit. One way is enough (“Artillery, shoot 15 west”); up, down, left and right work too</dd>
+        <dt>“Artillery, shoot east”</dt><dd>no number: it shells a square that way, as far as chance has it</dd>
+        <dt>“Artillery, east”</dt><dd>it moves one square at a time, slowly. Once its guns are firing it takes no order, not even “stop”, until its fifth shell is away. It has no rifle, takes three hits like a soldier, and isn't part of “Squad”</dd>
+        <dt>The artillery arrives late</dt><dd>it isn't on the battlefield when the round starts: it comes 15 seconds after Go (the ring in your landing zone shows where, and counts down). Till then it can't be seen or hit and takes no order. Arriving, it fires its first five shells by itself at a square near the middle of the battlefield; when the fifth is away it waits for your orders</dd>
+        <dt>“stop” “Charlie, stop”</dt><dd>halts your whole squad, or just Charlie</dd>
+        <dt>“Bravo, undo”</dt><dd>rewinds Bravo's last move (“undo” alone: the one you spoke to last)</dd>
+        <dt>Ready</dt><dd>each round opens with 3 seconds to give orders; they start at Go, or once everyone presses Ready</dd>
+        <dt>“new map” “start over”</dt><dd>between rounds: the next round now, on a fresh battlefield or the same one</dd>
+        <dt>“faster” “slower”</dt><dd>both squads' speed</dd>
+        <dt>“stop listening”</dt><dd>talk freely; it ignores you until “wake up”</dd>
+      </dl>
+      <p class="keys">Keys: 1 2 3 4 or Tab pick a soldier · arrows step · Shift+arrows run · W A S D shoot · F shoot ahead · Space stop your squad · Z undo · M mic · V push to talk (hold it to be heard; the button by the microphone switches it off) · R / N start over or a new map (the host: any time)<br>Camera: Q / E turn it · right-drag turns and tilts it · drag to move the map · mouse wheel zooms where you point · 0 whole map</p>
+    </section>
+  </aside>
+</main>
+
+<div id="overlay">
+  <div class="start-card">
+    <svg class="bot-badge" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="none" stroke="#ff8a5c" stroke-width="2.2"/><line x1="6" y1="10" x2="3.5" y2="6" stroke="#2a2a24" stroke-width="1"/><circle cx="3.5" cy="6" r="2" fill="#78e3a6"/><rect x="16" y="17" width="13" height="2.6" rx="1.3" fill="#17191c"/><rect x="6" y="11.5" width="4" height="9" rx="1" fill="#6a5836"/><ellipse cx="15" cy="16" rx="5.6" ry="9.2" fill="#c8a66a" stroke="#86693c" stroke-width="1"/><circle cx="15" cy="16" r="5.2" fill="#a88b55"/><circle cx="15" cy="16" r="3.8" fill="none" stroke="#ff8a5c" stroke-width="1.4"/></svg>
+    <h2>Voice Ops</h2>
+    <p id="youAre"></p>
+    <p>Command your four soldiers, Alpha, Bravo, Charlie and Delta, and your Artillery (also “Echo”), by name: “Alpha, right three meters”, “Bravo, shoot
+      left”, “Squad, up two”. One hit takes a soldier out: take out the whole other squad to win the round.</p>
+    <p>Your squad takes orders only from you: your microphone, your keys, your typing.</p>
+    <p id="loadState" class="load-state">Connecting…</p>
+    <div id="modes" class="modes" hidden>
+      <button type="button" data-mode="bots"><b>Against the computer</b><small>bots drive Blue: it hunts your squad and fights back</small></button>
+      <button type="button" data-mode="solo"><b>One player</b><small>on your own: Blue just stands there, to practise on</small></button>
+      <button type="button" data-mode="multi"><b>Multiplayer</b><small>another player commands Blue: start a match, or join theirs</small></button>
+    </div>
+    <button id="startBtn" type="button">Start</button>
+    <button id="backBtn" class="link" type="button" hidden>Back</button>
+    <form id="joinForm" class="join-form" hidden>
+      <label for="joinCode">Joining the other player's match instead? Their code:</label>
+      <span class="join-row"><input id="joinCode" maxlength="4" autocomplete="off" spellcheck="false" placeholder="KQFT"><button type="submit">Join</button></span>
+    </form>
+  </div>
+</div>
+
+<script src="/static/view3d.js"></script>
+<script src="/static/game.js"></script>
+</body>
+</html>

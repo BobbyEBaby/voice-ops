@@ -1,0 +1,24 @@
+# The Voice Ops online server on Fly.io. `fly launch --copy-config --no-deploy` picks the app's name (written here),
+# then `fly deploy --ha=false` (one machine: the matches live in its memory). It sleeps when no one is connected and
+# wakes in a second or two when a game connects.
+app = "voiceops-mine-relay"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 500
+    hard_limit = 1000
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

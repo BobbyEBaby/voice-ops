@@ -1,0 +1,573 @@
+{
+ "made": "2026-12-10 18:31",
+ "voice": "am_michael",
+ "model": "fd4b254389122332181a7c3db7f27e918eec64e3",
+ "lines": {
+  "hello": [
+   {
+    "text": "Ready when you are.",
+    "file": "hello-0.wav",
+    "seed": 1000,
+    "heard": "Ready when you are."
+   },
+   {
+    "text": "In position.",
+    "file": "hello-1.wav",
+    "seed": 2000,
+    "heard": "In position."
+   },
+   {
+    "text": "Locked and loaded.",
+    "file": "hello-2.wav",
+    "seed": 3002,
+    "heard": "locked and loaded."
+   }
+  ],
+  "bonk": [
+   {
+    "text": "Blocked!",
+    "file": "bonk-0.wav",
+    "seed": 4002,
+    "heard": "Blocked."
+   },
+   {
+    "text": "Path's blocked!",
+    "file": "bonk-1.wav",
+    "seed": 5001,
+    "heard": "paths blocked"
+   },
+   {
+    "text": "Can't get through!",
+    "file": "bonk-2.wav",
+    "seed": 6002,
+    "heard": "can't get through."
+   },
+   {
+    "text": "Solid wall.",
+    "file": "bonk-3.wav",
+    "seed": 7000,
+    "heard": "Solid wall."
+   }
+  ],
+  "huh": [
+   {
+    "text": "Didn't catch that.",
+    "file": "huh-0.wav",
+    "seed": 8000,
+    "heard": "Didn't catch that."
+   },
+   {
+    "text": "Unclear, over.",
+    "file": "huh-1.wav",
+    "seed": 9000,
+    "heard": "Unclear over"
+   },
+   {
+    "text": "Garbled, over.",
+    "file": "huh-2.wav",
+    "seed": 10000,
+    "heard": "garbled over."
+   },
+   {
+    "text": "Didn't copy.",
+    "file": "huh-3.wav",
+    "seed": 11000,
+    "heard": "didn't copy."
+   }
+  ],
+  "win": [
+   {
+    "text": "Objective secure.",
+    "file": "win-0.wav",
+    "seed": 12001,
+    "heard": "Objective secure."
+   },
+   {
+    "text": "Good work.",
+    "file": "win-1.wav",
+    "seed": 13000,
+    "heard": "Good work."
+   },
+   {
+    "text": "Hostiles neutralized.",
+    "file": "win-2.wav",
+    "seed": 14001,
+    "heard": "Hostiles neutralized."
+   },
+   {
+    "text": "Mission complete!",
+    "file": "win-3.wav",
+    "seed": 15001,
+    "heard": "Mission complete."
+   }
+  ],
+  "hint": [
+   {
+    "text": "No intel on that.",
+    "file": "hint-0.wav",
+    "seed": 16001,
+    "heard": "No intel on that."
+   },
+   {
+    "text": "Checking the map.",
+    "file": "hint-1.wav",
+    "seed": 17002,
+    "heard": "Checking the map."
+   }
+  ],
+  "undo": [
+   {
+    "text": "Reversing.",
+    "file": "undo-0.wav",
+    "seed": 18001,
+    "heard": "Reversing"
+   },
+   {
+    "text": "As you were.",
+    "file": "undo-1.wav",
+    "seed": 19000,
+    "heard": "as you were."
+   }
+  ],
+  "restart": [
+   {
+    "text": "Resetting.",
+    "file": "restart-0.wav",
+    "seed": 20002,
+    "heard": "Resetting."
+   },
+   {
+    "text": "Regrouping.",
+    "file": "restart-1.wav",
+    "seed": 21002,
+    "heard": "regrouping"
+   }
+  ],
+  "fresh": [
+   {
+    "text": "Fresh terrain.",
+    "file": "fresh-0.wav",
+    "seed": 22000,
+    "heard": "fresh terrain"
+   },
+   {
+    "text": "Unknown ground. Stay sharp.",
+    "file": "fresh-1.wav",
+    "seed": 23001,
+    "heard": "Unknown ground. Stay sharp."
+   }
+  ],
+  "faster": [
+   {
+    "text": "Double time!",
+    "file": "faster-0.wav",
+    "seed": 24000,
+    "heard": "Double time."
+   },
+   {
+    "text": "Pushing the pace.",
+    "file": "faster-1.wav",
+    "seed": 25000,
+    "heard": "pushing the pace."
+   }
+  ],
+  "slower": [
+   {
+    "text": "Easing off.",
+    "file": "slower-0.wav",
+    "seed": 26000,
+    "heard": "Easing off."
+   },
+   {
+    "text": "Steady pace.",
+    "file": "slower-1.wav",
+    "seed": 27002,
+    "heard": "Steady pace."
+   }
+  ],
+  "sleep": [
+   {
+    "text": "Radio silence.",
+    "file": "sleep-0.wav",
+    "seed": 28000,
+    "heard": "Radio silence."
+   },
+   {
+    "text": "Going dark.",
+    "file": "sleep-1.wav",
+    "seed": 29001,
+    "heard": "Going dark."
+   }
+  ],
+  "wake": [
+   {
+    "text": "Comms open.",
+    "file": "wake-0.wav",
+    "seed": 30000,
+    "heard": "comms open."
+   },
+   {
+    "text": "Reading you loud and clear.",
+    "file": "wake-1.wav",
+    "seed": 31002,
+    "heard": "reading you loud and clear."
+   }
+  ],
+  "zap": [
+   {
+    "text": "Got him!",
+    "file": "zap-0.wav",
+    "seed": 32001,
+    "heard": "Got him."
+   },
+   {
+    "text": "Target hit!",
+    "file": "zap-1.wav",
+    "seed": 33001,
+    "heard": "target hit."
+   },
+   {
+    "text": "Enemy hit!",
+    "file": "zap-2.wav",
+    "seed": 34001,
+    "heard": "Enemy hit."
+   }
+  ],
+  "hurt": [
+   {
+    "text": "Contact!",
+    "file": "hurt-0.wav",
+    "seed": 35000,
+    "heard": "Contact."
+   },
+   {
+    "text": "Incoming!",
+    "file": "hurt-1.wav",
+    "seed": 36001,
+    "heard": "Incoming."
+   },
+   {
+    "text": "Taking hits!",
+    "file": "hurt-2.wav",
+    "seed": 37002,
+    "heard": "taking hits."
+   }
+  ],
+  "caught": [
+   {
+    "text": "I'm hit!",
+    "file": "caught-0.wav",
+    "seed": 38001,
+    "heard": "I'm hit."
+   },
+   {
+    "text": "They got me!",
+    "file": "caught-1.wav",
+    "seed": 39000,
+    "heard": "They got me."
+   }
+  ],
+  "clear": [
+   {
+    "text": "All clear! Head for the chopper!",
+    "file": "clear-0.wav",
+    "seed": 40001,
+    "heard": "All clear, head for the chopper."
+   },
+   {
+    "text": "Area secure! Time to fly!",
+    "file": "clear-1.wav",
+    "seed": 41001,
+    "heard": "Area secure. Time to fly."
+   }
+  ],
+  "locked": [
+   {
+    "text": "Not yet, hostiles remain!",
+    "file": "locked-0.wav",
+    "seed": 42001,
+    "heard": "Not yet, hostiles remain."
+   },
+   {
+    "text": "We can't leave yet!",
+    "file": "locked-1.wav",
+    "seed": 43002,
+    "heard": "We can't leave yet."
+   }
+  ],
+  "ack_move": [
+   {
+    "text": "Roger, moving one meter.",
+    "file": "ack_move-0.wav",
+    "seed": 44001,
+    "heard": "Roger moving one meter."
+   },
+   {
+    "text": "Roger, moving two meters.",
+    "file": "ack_move-1.wav",
+    "seed": 45001,
+    "heard": "Roger moving two meters."
+   },
+   {
+    "text": "Roger, moving three meters.",
+    "file": "ack_move-2.wav",
+    "seed": 46002,
+    "heard": "Roger, moving three meters."
+   },
+   {
+    "text": "Roger, moving four meters.",
+    "file": "ack_move-3.wav",
+    "seed": 47000,
+    "heard": "Roger moving four meters."
+   },
+   {
+    "text": "Roger, moving five meters.",
+    "file": "ack_move-4.wav",
+    "seed": 48001,
+    "heard": "Roger, moving five meters."
+   },
+   {
+    "text": "Roger, moving six meters.",
+    "file": "ack_move-5.wav",
+    "seed": 49001,
+    "heard": "Roger, moving 6 meters."
+   },
+   {
+    "text": "Roger, moving seven meters.",
+    "file": "ack_move-6.wav",
+    "seed": 50001,
+    "heard": "Roger moving 7 meters."
+   },
+   {
+    "text": "Roger, moving eight meters.",
+    "file": "ack_move-7.wav",
+    "seed": 51002,
+    "heard": "Roger moving eight meters"
+   },
+   {
+    "text": "Roger, moving nine meters.",
+    "file": "ack_move-8.wav",
+    "seed": 52002,
+    "heard": "Roger, moving 9 meters."
+   },
+   {
+    "text": "Roger, moving ten meters.",
+    "file": "ack_move-9.wav",
+    "seed": 53002,
+    "heard": "Roger, moving 10 meters."
+   },
+   {
+    "text": "Roger, moving eleven meters.",
+    "file": "ack_move-10.wav",
+    "seed": 54001,
+    "heard": "Roger, moving 11 meters."
+   },
+   {
+    "text": "Roger, moving twelve meters.",
+    "file": "ack_move-11.wav",
+    "seed": 55001,
+    "heard": "Roger moving 12 meters."
+   },
+   {
+    "text": "Roger, moving thirteen meters.",
+    "file": "ack_move-12.wav",
+    "seed": 56002,
+    "heard": "Roger, moving 13 meters."
+   },
+   {
+    "text": "Roger, moving fourteen meters.",
+    "file": "ack_move-13.wav",
+    "seed": 57001,
+    "heard": "Roger, moving 14 meters."
+   },
+   {
+    "text": "Roger, moving fifteen meters.",
+    "file": "ack_move-14.wav",
+    "seed": 58000,
+    "heard": "Roger, moving 15 meters."
+   },
+   {
+    "text": "Roger, moving sixteen meters.",
+    "file": "ack_move-15.wav",
+    "seed": 59000,
+    "heard": "Roger moving 16 meters."
+   },
+   {
+    "text": "Roger, moving seventeen meters.",
+    "file": "ack_move-16.wav",
+    "seed": 60000,
+    "heard": "Roger, moving 17 meters"
+   },
+   {
+    "text": "Roger, moving eighteen meters.",
+    "file": "ack_move-17.wav",
+    "seed": 61000,
+    "heard": "Roger, moving 18 meters."
+   },
+   {
+    "text": "Roger, moving nineteen meters.",
+    "file": "ack_move-18.wav",
+    "seed": 62000,
+    "heard": "Roger, moving 19 meters."
+   },
+   {
+    "text": "Roger, moving twenty meters.",
+    "file": "ack_move-19.wav",
+    "seed": 63000,
+    "heard": "Roger, moving 20 meters."
+   }
+  ],
+  "ack_go": [
+   {
+    "text": "Roger, on my way.",
+    "file": "ack_go-0.wav",
+    "seed": 64002,
+    "heard": "Roger on my way."
+   },
+   {
+    "text": "Copy, on my way.",
+    "file": "ack_go-1.wav",
+    "seed": 65000,
+    "heard": "Copy on my way."
+   }
+  ],
+  "ack_fire": [
+   {
+    "text": "Roger, firing!",
+    "file": "ack_fire-0.wav",
+    "seed": 66002,
+    "heard": "Roger firing."
+   },
+   {
+    "text": "Copy, firing!",
+    "file": "ack_fire-1.wav",
+    "seed": 67002,
+    "heard": "Copy. Firing."
+   }
+  ],
+  "ack_stop": [
+   {
+    "text": "Roger, holding.",
+    "file": "ack_stop-0.wav",
+    "seed": 68002,
+    "heard": "Roger Holding."
+   },
+   {
+    "text": "Copy, holding.",
+    "file": "ack_stop-1.wav",
+    "seed": 69000,
+    "heard": "Copy. Holding."
+   }
+  ],
+  "ack_cover": [
+   {
+    "text": "Roger, taking cover.",
+    "file": "ack_cover-0.wav",
+    "seed": 70002,
+    "heard": "Roger, taking cover."
+   },
+   {
+    "text": "Copy, taking cover.",
+    "file": "ack_cover-1.wav",
+    "seed": 71002,
+    "heard": "Copy, taking cover."
+   }
+  ],
+  "ack_patrol": [
+   {
+    "text": "Roger, moving out.",
+    "file": "ack_patrol-0.wav",
+    "seed": 72001,
+    "heard": "Roger, moving out."
+   },
+   {
+    "text": "Copy, beginning sweep.",
+    "file": "ack_patrol-1.wav",
+    "seed": 73000,
+    "heard": "Copy Beginning Sweep."
+   }
+  ],
+  "ack_copy": [
+   {
+    "text": "Copy!",
+    "file": "ack_copy-0.wav",
+    "seed": 72001,
+    "heard": "Copy."
+   },
+   {
+    "text": "Roger that!",
+    "file": "ack_copy-1.wav",
+    "seed": 73001,
+    "heard": "Roger that."
+   },
+   {
+    "text": "On it!",
+    "file": "ack_copy-2.wav",
+    "seed": 74001,
+    "heard": "On it."
+   },
+   {
+    "text": "Wilco!",
+    "file": "ack_copy-3.wav",
+    "seed": 75002,
+    "heard": "Wilco."
+   }
+  ],
+  "art_idle": [
+   {
+    "text": "Artillery waiting for orders, sir.",
+    "file": "art_idle-0.wav",
+    "seed": 78000,
+    "heard": "Artillery waiting for orders, sir."
+   },
+   {
+    "text": "Artillery waiting for coordinates.",
+    "file": "art_idle-1.wav",
+    "seed": 79002,
+    "heard": "Artillery waiting for coordinates."
+   }
+  ],
+  "art_busy": [
+   {
+    "text": "Negative, fire mission in progress.",
+    "file": "art_busy-0.wav",
+    "seed": 80000,
+    "heard": "Negative fire mission in progress."
+   },
+   {
+    "text": "Artillery committed, sir. Stand by.",
+    "file": "art_busy-1.wav",
+    "seed": 81001,
+    "heard": "Artillery committed, sir. Stand by."
+   }
+  ],
+  "art_here": [
+   {
+    "text": "Artillery on station. First shells on the centre.",
+    "file": "art_here-0.wav",
+    "seed": 82002,
+    "heard": "Artillery on station, first shells on the center."
+   },
+   {
+    "text": "Artillery in position. Opening fire on the centre.",
+    "file": "art_here-1.wav",
+    "seed": 83002,
+    "heard": "Artillery in position, opening fire on the center."
+   }
+  ],
+  "art_away": [
+   {
+    "text": "Artillery still inbound, sir.",
+    "file": "art_away-0.wav",
+    "seed": 84000,
+    "heard": "Artillery still inbound, sir."
+   },
+   {
+    "text": "Artillery not on station yet.",
+    "file": "art_away-1.wav",
+    "seed": 85002,
+    "heard": "Artillery not on station yet."
+   }
+  ]
+ }
+}

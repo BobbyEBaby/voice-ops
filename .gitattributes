@@ -1,0 +1,9 @@
+# Text files are stored with LF; the Windows scripts always get Windows line endings, in a clone and in GitHub's
+# "Download ZIP" alike (cmd.exe can misread a .bat file without them).
+* text=auto
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.wav binary
+*.png binary
+*.ico binary
+version.txt export-subst
