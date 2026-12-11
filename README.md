@@ -36,7 +36,14 @@ installed needs no install: Voice Ops then uses Callers' Python and models, and 
 
 ## Installing
 
-Each player needs their own copy of this folder. Get it from **https://github.com/BobbyEBaby/voice-ops**:
+Each player needs their own copy of this folder. The short way: download and run
+**[VoiceOpsSetup.exe](https://github.com/BobbyEBaby/voice-ops/releases/latest/download/VoiceOpsSetup.exe)**. It
+downloads the newest game into a folder you choose, puts a Voice Ops icon on the desktop, and starts the installer
+below. The file isn't signed, so Windows says it "protected your PC" the first time: **More info**, then **Run
+anyway**. (Its source is `setup\VoiceOpsSetup.cs`; `tools\make_setup.ps1` builds it and `tools\publish_setup.ps1`
+puts it on the repository's Releases page.)
+
+By hand instead: get the folder from **https://github.com/BobbyEBaby/voice-ops**:
 **Code → Download ZIP**, then unzip it anywhere (or `git clone` it). `tools\make_copy.py` makes a zip of your own copy
 instead (see "The online server"). And a PC with:
 

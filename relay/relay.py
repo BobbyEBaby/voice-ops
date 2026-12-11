@@ -259,6 +259,7 @@ async def index(request):
 REPO = "https://github.com/BobbyEBaby/voice-ops"     # this version of the game: its own repository
 GAME = REPO
 DOWNLOAD = REPO + "/archive/refs/heads/main.zip"
+SETUP = REPO + "/releases/latest/download/VoiceOpsSetup.exe"      # tools\make_setup.ps1, tools\publish_setup.ps1
 JOIN_PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Join match @CODE - Voice Ops</title>
@@ -284,12 +285,15 @@ into the match, where you command Blue.</p>
 <h2>Nothing happened?</h2>
 <p class="muted">Then Voice Ops isn't on this PC yet, or hasn't been started since it was updated:</p>
 <ol>
-<li>Download it, <a href="@DOWNLOAD">here</a> (or from <a href="@GAME">its page</a>), and unzip it anywhere, or over your
-  old copy.</li>
-<li>Double-click <b>install-voiceops.bat</b> once. It downloads about 5 GB and needs an NVIDIA graphics card, RTX 20
-  series or newer. A copy that's already installed doesn't need it.</li>
-<li>Double-click <b>start-voicemaze.bat</b>, then press the button above again. Or type the code
-  <span class="code">@CODE</span> on its start card, under "Joining the other player's match instead?".</li>
+<li>Download <a href="@SETUP">VoiceOpsSetup.exe</a> and run it. Windows may say it protected your PC, because the file
+  isn't from a known publisher: choose <b>More info</b>, then <b>Run anyway</b>. It puts the game in a folder, an icon
+  on your desktop, and starts the game's installer. (Or do that by hand: download <a href="@DOWNLOAD">the zip</a>, or
+  get it from <a href="@GAME">its page</a>, unzip it anywhere, and double-click <b>install-voiceops.bat</b>.)</li>
+<li>Let the installer finish. It downloads about 5 GB and needs an NVIDIA graphics card, RTX 20 series or newer. A copy
+  that's already installed doesn't need it.</li>
+<li>Start Voice Ops from the icon on your desktop (or <b>start-voicemaze.bat</b> in its folder), then press the button
+  above again. Or type the code <span class="code">@CODE</span> on its start card, under "Joining the other player's
+  match instead?".</li>
 </ol>
 </main></body></html>
 """
@@ -307,7 +311,7 @@ async def join_page(request):
         lead = f'Match <span class="code">{code}</span> already has both its players.'
     else:
         lead = f'The other player\'s match <span class="code">{code}</span> is waiting for you.'
-    page = (JOIN_PAGE.replace("@LEAD", lead).replace("@CODE", code).replace("@DOWNLOAD", DOWNLOAD)
+    page = (JOIN_PAGE.replace("@LEAD", lead).replace("@CODE", code).replace("@DOWNLOAD", DOWNLOAD).replace("@SETUP", SETUP)
             .replace("@GAME", GAME))
     return web.Response(text=page, content_type="text/html", headers={
         "Cache-Control": "no-store",
