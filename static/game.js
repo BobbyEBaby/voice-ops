@@ -24,26 +24,31 @@ const SQUAD = [
   { name: "charlie", label: "Charlie", at: [0, 0], pitch: 1.06 },
   { name: "delta", label: "Delta", at: [1, 0], pitch: 0.9 },
 ];
-// The two squads: the host's (Orange, landing on the left) and the other player's (Blue, on the right)
+// The squads: the host's (Orange, landing on the left), and the players' who join, in the order they come: Blue (on
+// the right) and, on the cross-shaped battlefield for three or four, Green (at the top) and Purple (at the bottom)
 const TEAMS = [
   { label: "Orange", ring: "255, 138, 92", hot: "#ff8a5c", tag: "rgba(70, 34, 18, 0.88)", tagText: "#ffd9c8",
     pack: "#6a5836", body: "#c8a66a", edge: "#86693c", helmet: "#a88b55", tracer: "255, 214, 120" },
   { label: "Blue", ring: "92, 170, 255", hot: "#5caaff", tag: "rgba(18, 36, 70, 0.88)", tagText: "#d3e6ff",
     pack: "#2b303c", body: "#5f6d88", edge: "#2c3343", helmet: "#43506a", tracer: "150, 205, 255" },
+  { label: "Green", ring: "110, 214, 132", hot: "#6ed684", tag: "rgba(20, 56, 30, 0.88)", tagText: "#d3f5d9",
+    pack: "#33422b", body: "#7d9a62", edge: "#44582f", helmet: "#5f7a48", tracer: "170, 240, 170" },
+  { label: "Purple", ring: "190, 140, 255", hot: "#be8cff", tag: "rgba(46, 26, 70, 0.88)", tagText: "#ead9ff",
+    pack: "#3a2f4a", body: "#8a72a8", edge: "#4a3a62", helmet: "#6a5488", tracer: "215, 180, 255" },
 ];
-// Whose page this is. The player who starts a match commands Orange (team 0); the one who joins it commands Blue (team
-// 1): online by its code (?join=KQFT), or on one network from the https address of the other player's PC (or ?as=guest,
-// to try it on this PC: that PC's server hears both players).
+// Whose page this is. The player who starts a match commands Orange (team 0); those who join it get Blue, Green and
+// Purple (teams 1 to 3; the match server says which): online by its code (?join=KQFT), or on one network from the
+// https address of the host's PC (or ?as=guest, to try it on this PC: that PC's server hears both players).
 const PARAMS = new URLSearchParams(location.search);
 const JOIN = (PARAMS.get("join") || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 8) || null;
 const LAN_GUEST = location.protocol === "https:" || PARAMS.get("as") === "guest";
 const ROLE = LAN_GUEST || JOIN ? "guest" : "host";
-// How the host plays, chosen on the start card: "bots" (1 player: the computer commands Blue) or "multi" (another
-// player commands Blue). The other player's page is always "multi".
+// How the host plays, chosen on the start card: "bots" (1 player: the computer commands Blue) or "multi" (other
+// players join). A joining player's page is always "multi".
 let MODE = ROLE === "guest" ? "multi" : null;
 let relayOnline = "";                         // the match server online, if this copy has one (the game's server says)
-const MY = ROLE === "guest" ? 1 : 0;          // this player's squad
-const RELAY_VERSION = 4;                      // what the match server expects (relay/relay.py)
+let MY = ROLE === "guest" ? 1 : 0;            // this player's squad (a joining player's: as the match server says)
+const RELAY_VERSION = 5;                      // what the match server expects (relay/relay.py)
 const LOCAL_CODE = "BASE";                    // the match on this PC's own match server (one network, practice)
 
 // ---- page elements ----------------------------------------------------------------------------------------------
@@ -52,6 +57,8 @@ const canvas = $("field");
 const ctx = canvas.getContext("2d");
 const ui = {
   round: $("round"), time: $("time"), score: $("score"), mine: $("mine"), theirs: $("theirs"), cmds: $("cmds"),
+  scoreLabel: $("scoreLabel"), lobby: $("lobby"), lobbyInvite: $("lobbyInvite"), lobbyList: $("lobbyList"),
+  lobbyModes: $("lobbyModes"), lobbyNote: $("lobbyNote"), readyBtn: $("readyBtn"), goBtn: $("goBtn"),
   match: $("matchInfo"), youAre: $("youAre"),
   micBtn: $("micBtn"), micState: $("micState"), meter: $("meter"), pttBtn: $("pttBtn"), pttSub: $("pttSub"),
   heardText: $("heardText"), heardChips: $("heardChips"), squad: $("squad"),
@@ -77,7 +84,9 @@ function rngFrom(seed) {
  *  trees ...) filling whole squares, which nothing walks or shoots through. Each squad lands in its landing zone: Orange's
  *  in the middle of the left edge, Blue's in the middle of the right. */
 function fieldFrom(m) {
-  const f = { seed: m.seed, w: m.w, h: m.h, cover: m.cover, marks: m.marks, lzs: m.lzs,
+  // teams: whose each landing zone is; empty: the corners round a cross, which are not ground ({x0, y0, x1, y1})
+  const f = { seed: m.seed, w: m.w, h: m.h, cover: m.cover, marks: m.marks, lzs: m.lzs, teams: m.teams || [0, 1],
+              empty: (m.void || []).map(([x0, y0, x1, y1]) => ({ x0, y0, x1, y1 })),
               starts: m.starts.map(([x, y]) => ({ x, y })), solid: new Uint8Array(m.w * m.h) };
   for (const p of f.cover) for (const [x, y] of p.cells) f.solid[y * f.w + x] = 1;
   return f;
@@ -89,29 +98,33 @@ function fieldFrom(m) {
 const G = {
   seed: 0,
   field: null,            // the battlefield (fieldFrom)
-  squad: [],              // both squads' soldiers: team 0 Orange, team 1 Blue
-  focus: [null, null],    // each squad's soldier spoken to last: the view follows it; the keys and a nameless "undo" are for it
+  squad: [],              // every squad's soldiers: team 0 Orange, 1 Blue, 2 Green, 3 Purple
+  focus: [null, null, null, null],   // each squad's soldier spoken to last: the view follows it; the keys and a nameless "undo" are for it
   focusHold: 0,           // a soldier just picked by key stays picked till the match server agrees
   speed: 2,               // both squads'
   t: 0,                   // the round's clock, as sent
   finalTime: null,
   commands: 0,            // this player's commands this round
   round: 0,
-  score: [0, 0],          // rounds won: Orange, Blue
-  over: false,            // the round is over: a squad is down
-  winner: -1,             // the team that won it (-1: a draw)
+  score: [0, 0, 0, 0],    // rounds won, by team
+  over: false,            // the round is over: one side is left
+  winner: -1,             // a team that won it (-1: a draw); winners: all of them (2 v 2: both squads of the side)
+  winners: [],
+  // the match, as its server says: lobby (true: the players are still gathering; null: not heard yet), who is in it
+  // (present) and ready, the game the host picked (mode: "ffa" or "2v2"), the teams in the battle (active), and
+  // which side each team is on (side: the same number, the same side)
+  lobby: null, present: [], ready: [], mode: "ffa", active: [0, 1], side: [0, 1, 2, 3], lobbyKey: "",
   next: 0,                // seconds to the next round, as sent
   particles: [],
   botTalkUntil: 0,        // when a soldier's line ends: what's heard till just after may be that line
-  asleep: [false, false], // each player's "stop listening": their spoken commands are ignored until "wake up"
+  asleep: [false, false, false, false],   // each player's "stop listening": their spoken commands are ignored until "wake up"
   bolts: [],              // shots in flight
   bannerUntil: 0,         // a short message in the middle ("Bravo is down!"); 0 while the banner stays
-  peer: false,            // the other player is in the match
   join: null,             // on one network: the address the other player opens
   relay: null,            // the match server's address: online, or this PC's own
   online: false,          // the match server is online (else this PC's own: practice, one network)
   room: null,             // the match's code
-  net: "off",             // the line to the match server: connecting, in, lost, hostgone, nomatch, full, version, error
+  net: "off",             // the line to the match server: connecting, in, lost, hostgone, nomatch, full, started, version, error
   netWhy: "",
   wasIn: false,           // the other player's page: it has been in the match
   level: 1,               // 1 player: the computer's level
@@ -130,7 +143,7 @@ function soldierOf(team, name) { return G.squad.find((m) => m.team === team && m
 /** Zoomed in, a new round opens on this player's squad. */
 function lookHome() {
   if (!G.field) return;
-  const st = G.field.starts[MY];
+  const st = G.field.starts[Math.max(0, G.field.teams.indexOf(MY))];
   lookAt(st.x + 1, st.y + 0.5);
 }
 
@@ -148,20 +161,39 @@ function flashBanner(html, cls = "") {
 
 /** The round-over banner, as this player sees it. */
 function showRoundOver() {
-  const draw = G.winner < 0, won = G.winner === MY;
+  const draw = G.winner < 0, won = G.winners.includes(MY);
+  const names = (teams) => teams.map((t) => TEAMS[t].label).join(" and ");
+  const lost = G.active.filter((t) => !G.winners.includes(t));
+  const what = draw ? (G.active.length > 2 ? "Every squad is down" : "Both squads are down")
+    : G.active.length === 2 ? `${TEAMS[G.winner].label} took out the whole ${TEAMS[lost[0]].label} squad`
+    : G.winners.length > 1 ? `${names(G.winners)} took out ${names(lost)}`
+    : `${TEAMS[G.winner].label} is the last squad standing`;
   ui.banner.className = draw || won ? "" : "bad";
   ui.banner.innerHTML =
     `<h2>${draw ? "Draw!" : won ? "Round won!" : "Round lost"}</h2>` +
     `<p class="big">${scoreHtml()}</p>` +
-    `<p>${draw ? "Both squads are down" : `${TEAMS[G.winner].label} took out the whole ${TEAMS[1 - G.winner].label} squad`}` +
-    ` in ${(G.finalTime || 0).toFixed(1)} s</p>` +
+    `<p>${what} in ${(G.finalTime || 0).toFixed(1)} s</p>` +
     (MODE === "bots" && !draw ? `<p>${won ? `Next: level ${G.level}` : `Level ${G.level} again`}</p>` : "") +
     `<p id="countdown">Next round in ${NEXT_ROUND_AFTER}…</p>`;
   ui.banner.hidden = false;
 }
 
+/** The sides in the battle, each a list of its teams: one squad each, or in 2 v 2 two. */
+function sides() {
+  const out = [];
+  for (const t of G.active) {
+    const s = out.find((x) => G.side[x[0]] === G.side[t]);
+    if (s) s.push(t); else out.push([t]);
+  }
+  return out;
+}
+/** The squads against this player's. */
+function enemies() { return G.active.filter((t) => G.side[t] !== G.side[MY]); }
+function teamName(t) { return `<span class="t${t}">${TEAMS[t].label}</span>`; }
+function esc(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+
 function scoreHtml() {
-  return `<span class="t0">Orange ${G.score[0]}</span> – <span class="t1">${G.score[1]} Blue</span>`;
+  return sides().map((s) => `${s.map(teamName).join(" + ")} ${G.score[s[0]]}`).join(" – ");
 }
 
 // ---- the battle, as the match server sends it ----------------------------------------------------------------------
@@ -222,6 +254,19 @@ function applyState(st) {
   G.t = st.t;
   G.speed = st.speed;
   G.asleep = st.asleep;
+  G.winners = st.winners || (st.winner >= 0 ? [st.winner] : []);
+  const lobbyKey = JSON.stringify([st.lobby, st.ready, st.mode, st.active, st.side, st.present]);
+  if (lobbyKey !== G.lobbyKey) {                     // the lobby, or who is in the match, changed
+    const was = G.lobby;
+    G.lobbyKey = lobbyKey;
+    G.lobby = !!st.lobby;
+    G.ready = st.ready || [];
+    G.mode = st.mode || "ffa";
+    G.active = st.active || [0, 1];
+    G.side = st.side || [0, 1, 2, 3];
+    G.present = st.present || [];
+    lobbyChanged(was);
+  }
   if ((st.level || 1) !== G.level) {                 // 1 player: the computer's level, on the Battle card
     G.level = st.level || 1;
     showMatch();
@@ -340,13 +385,16 @@ function burst(x, y, color, n) {
 // ---- top bar and side panel -------------------------------------------------------------------------------------
 let hudCache = "", squadCache = "";
 function showHud() {
-  const values = [G.round || "–", elapsed().toFixed(1), `${G.score[0]} – ${G.score[1]}`,
-                  `${standing(MY).length}/${SQUAD.length}`, `${standing(1 - MY).length}/${SQUAD.length}`, G.commands];
-  const key = values.join("|");
+  const all = sides(), foes = enemies();
+  const values = [G.round || "–", elapsed().toFixed(1), all.map((s) => G.score[s[0]]).join(" – "),
+                  `${standing(MY).length}/${SQUAD.length}`,
+                  `${foes.reduce((n, t) => n + standing(t).length, 0)}/${foes.length * SQUAD.length}`, G.commands];
+  const key = values.join("|") + all.join("/");
   if (key !== hudCache) {
     hudCache = key;
     [ui.round.textContent, ui.time.textContent, ui.score.textContent, ui.mine.textContent, ui.theirs.textContent,
      ui.cmds.textContent] = values;
+    ui.scoreLabel.innerHTML = all.map((s) => s.map(teamName).join("+")).join(" – ");
   }
   showSquad();
 }
@@ -357,15 +405,17 @@ function netText() {
   if (!G.online) {
     return { connecting: "Connecting…", lost: "Can't reach this PC's match server. Trying again…",
              nomatch: "Waiting for the host's game window…", hostgone: "Waiting for the host's game window…",
-             full: "Someone else is already playing against the host. Trying again…" }[G.net] || "";
+             full: "The host's match already has four players. Trying again…",
+             started: "The host's game has already started: you can join when it's back in its lobby. Trying again…" }[G.net] || "";
   }
   switch (G.net) {
     case "connecting": return ROLE === "host" ? "Connecting to the match server…" : `Finding match ${code}…`;
-    case "in": return ROLE === "host" ? `Your match code: ${code}` : `In match ${code}: waiting for the other player's game…`;
-    case "hostgone": return `The other player's game left match ${code}. Waiting for it to come back…`;
-    case "nomatch": return G.wasIn ? `Match ${code} is over: the other player's game didn't come back.`
-                                   : `No match ${code} right now. Check the code with the other player (their Battle card shows it). Trying again…`;
-    case "full": return `Someone else has already joined match ${code}. Trying again…`;
+    case "in": return ROLE === "host" ? `Your match code: ${code}` : `In match ${code}.`;
+    case "hostgone": return `The host's game left match ${code}. Waiting for it to come back…`;
+    case "nomatch": return G.wasIn ? `Match ${code} is over: the host's game didn't come back.`
+                                   : `No match ${code} right now. Check the code with the player who started it (their start card shows it). Trying again…`;
+    case "full": return `Match ${code} already has four players. Trying again…`;
+    case "started": return `Match ${code} has already started. You can join when its host takes it back to the lobby. Trying again…`;
     case "version": return "This copy of Voice Ops doesn't match the match server's version: both players need the latest one.";
     case "error": return `The match server said: ${G.netWhy || "no"}. Trying again…`;
     case "lost": return "Can't reach the match server. Trying again…";
@@ -378,26 +428,47 @@ function joinLink() {
   return `${G.relay.replace(/^ws(s?):/, "http$1:").replace(/\/ws$/, "")}/join/${G.room}`;
 }
 
-// the Copy button by the join link
-ui.match.addEventListener("click", async (e) => {
+// the Copy button by the join link (on the Battle card and in the lobby), and the host's "Back to the lobby"
+document.addEventListener("click", async (e) => {
+  if (e.target.id === "toLobby") {
+    e.preventDefault();
+    sendOrders([{ kind: "lobby" }]);
+    return;
+  }
   const b = e.target.closest(".copy-btn");
   if (!b) return;
   try {
     await navigator.clipboard.writeText(b.dataset.copy);
     b.textContent = "Copied!";
   } catch {
-    getSelection().selectAllChildren(ui.match.querySelector(".join-addr"));    // no clipboard: selected, for Ctrl+C
+    getSelection().selectAllChildren(b.closest(".match-info").querySelector(".join-addr"));    // no clipboard: selected, for Ctrl+C
     b.textContent = "Ctrl+C";
   }
   setTimeout(() => { b.textContent = "Copy"; }, 1800);
 });
 
-/** The battle card: who is playing, and how the other player joins. */
+/** How the host's players get into the match: its code and link online, or on one network the host's address. */
+function inviteHtml() {
+  if (G.online) {
+    const link = joinLink();
+    return `Your match code: <b class="code">${esc(G.room || "")}</b>` +
+      `<span class="join-link">Send the other players this link:` +
+      `<button type="button" class="copy-btn" data-copy="${esc(link)}">Copy</button></span>` +
+      `<span class="addr join-addr">${esc(link)}</span>` +
+      "They click it to join, with Voice Ops on their PC (the page tells them how to get it), or type the code in " +
+      "on its start card. Up to four can play.";
+  }
+  return G.join
+    ? `On another PC on your network, open <b class="addr">${esc(G.join)}</b> in Chrome or Edge. The first time, the ` +
+      "browser warns about the page's certificate: choose Advanced, then Continue."
+    : "The page for a second player on your network isn't running: see logs\\server.log.";
+}
+
+/** The battle card: who is playing, and how the other players join. */
 function showMatch() {
-  const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  const both = MY === 0
-    ? 'The other player has joined: they command <b class="t1">Blue</b>, on the right. You are <b class="t0">Orange</b>, on the left.'
-    : 'You command <b class="t1">Blue</b>, on the right, against the other player\'s <b class="t0">Orange</b> squad on the left.';
+  const leave = JOIN ? ' <a href="/">Leave this match</a>' : "";
+  const list = (teams) => teams.map((t) => `<b class="t${t}">${TEAMS[t].label}</b>`).join(" and ");
+  const code = G.online && G.room ? `Match <b class="code">${esc(G.room)}</b>. ` : "";
   if (!serverReady && !G.relay) {
     ui.match.textContent = "Connecting…";
   } else if (MODE === "bots") {                      // 1 player: no one to wait for
@@ -405,32 +476,20 @@ function showMatch() {
       : `You against the computer, <b>level ${G.level}</b>: it commands <b class="t1">Blue</b>, on the right. You are ` +
         '<b class="t0">Orange</b>, on the left. Each round you win, it gets quicker and smarter. ' +
         '<a href="/">Change how you play</a>';
-  } else if (ROLE === "host" && G.online) {
-    const link = joinLink();
-    ui.match.innerHTML = G.peer && G.net === "in" ? both
-      : G.net === "in"
-        ? `Your match code: <b class="code">${G.room}</b>` +
-          `<span class="join-link">Send the other player this link:` +
-          `<button type="button" class="copy-btn" data-copy="${esc(link)}">Copy</button></span>` +
-          `<span class="addr join-addr">${esc(link)}</span>` +
-          "They click it to join, with Voice Ops on their PC (the page tells them how to get it), or type the code in " +
-          'on its start card. Till they join, <b class="t1">Blue</b> just stands there: practise on it.'
-        : `${esc(netText())} Practise meanwhile: <b class="t1">Blue</b> just stands there.`;
-  } else if (JOIN) {
-    ui.match.innerHTML = (!G.online ? "This copy of Voice Ops has no match server online set (see the README)."
-      : G.peer && G.net === "in" ? `Match <b class="code">${JOIN}</b>. ${both}` : esc(netText())) +
-      ' <a href="/">Leave this match</a>';
-  } else if (ROLE === "host") {
-    ui.match.innerHTML = G.peer && G.net === "in" ? both
-      : G.net !== "in" ? esc(netText())
-      : G.join
-        ? `Waiting for the other player. On their PC, open <b class="addr">${G.join}</b> in Chrome or Edge. The first ` +
-          "time, the browser warns about the page's certificate: choose Advanced, then Continue. Till they join, " +
-          '<b class="t1">Blue</b> just stands there: practise on it.'
-        : 'Practise here: <b class="t1">Blue</b> just stands there. (The page for a second player on your network ' +
-          "isn't running: see logs\\server.log.)";
+  } else if (JOIN && !G.online) {
+    ui.match.innerHTML = "This copy of Voice Ops has no match server online set (see the README)." + leave;
+  } else if (G.net !== "in") {
+    ui.match.innerHTML = (esc(netText()) || "Waiting for the host's game window…") + leave;
+  } else if (G.lobby !== false) {                    // gathering: the start card has the lobby
+    ui.match.innerHTML = (MY === 0 ? `${inviteHtml()} ` : code) +
+      "In the lobby: the game starts from the start card, once everyone is ready." + leave;
   } else {
-    ui.match.innerHTML = G.peer && G.net === "in" ? both : esc(netText()) || "Waiting for the host's game window…";
+    const foes = enemies(), mates = G.active.filter((t) => t !== MY && G.side[t] === G.side[MY]);
+    const gone = G.active.filter((t) => t !== MY && !G.present[t]);
+    ui.match.innerHTML = `${code}You command <b class="t${MY}">${TEAMS[MY].label}</b>` +
+      (mates.length ? `, with ${list(mates)},` : "") + ` against ${list(foes)}.` +
+      (gone.length ? ` ${list(gone)} left: ${gone.length > 1 ? "their squads just stand" : "that squad just stands"} there.` : "") +
+      (MY === 0 ? ' <a href="#" id="toLobby">Back to the lobby</a> (to let players join, or to change the game).' : "") + leave;
   }
 }
 
@@ -785,14 +844,6 @@ function onEvent(m) {
   }
 }
 
-/** The other player came or went. */
-function peerChanged(joined) {
-  const was = G.peer;
-  G.peer = joined;
-  if (!joined && was) noteHeard(ROLE === "host" ? "The other player left" : "The other player's game left");
-  showMatch();
-}
-
 // ---- the match server: online, or this PC's own ------------------------------------------------------------------
 let relay = null;                                    // this page's websocket to the match server
 
@@ -819,7 +870,7 @@ function pickRelay() {
  *  other player's joins it by its code. A line lost is tried again every few seconds. */
 function relayConnect() {
   if (quitting || !G.relay || relay) return;
-  if (G.net !== "nomatch" && G.net !== "hostgone" && G.net !== "full") G.net = "connecting";
+  if (G.net !== "nomatch" && G.net !== "hostgone" && G.net !== "full" && G.net !== "started") G.net = "connecting";
   showMatch();
   let sock;
   try {
@@ -847,7 +898,6 @@ function relayConnect() {
     if (relay !== sock) return;
     relay = null;
     if (G.net === "in" || G.net === "connecting") G.net = "lost";
-    if (G.peer) peerChanged(false);
     showMatch();
     guestLoad();
     if (!quitting) setTimeout(relayConnect, G.net === "version" ? 60000 : 3000);
@@ -858,11 +908,9 @@ function relaySend(msg) {
   if (relay && relay.readyState === 1) relay.send(typeof msg === "string" ? msg : JSON.stringify(msg));
 }
 
-/** The other player's page: how the match stands, on its start card too. */
+/** How the match stands, on the start card too. */
 function guestLoad() {
-  if (ROLE !== "guest" || ui.overlay.hidden) return;
-  if (G.net === "in") setLoad(JOIN ? `Match ${JOIN} found. Press Join, then talk to your squad.` : "Ready. Press Join, then talk to your squad.");
-  else setLoad(netText(), G.net !== "connecting");
+  if (!ui.overlay.hidden) showCard();
 }
 
 /** What came from the match server: the match's code, the other player coming and going, a new battlefield, and the
@@ -878,22 +926,23 @@ function onRelay(m) {
     case "room":
       G.room = m.code;
       G.net = "in";
-      // the host says who commands Blue till a player joins: the computer (1 player), or nobody (this PC's own match
-      // may still be as the last way to play left it)
+      if (Number.isInteger(m.team) && TEAMS[m.team]) MY = m.team;
+      showMe();
+      // the host says who commands Blue: the computer (1 player), or whoever joins (this PC's own match may still be
+      // as the last way to play left it)
       if (ROLE === "host") sendOrders([{ kind: "bots", on: MODE === "bots" }]);
       try { sessionStorage.setItem(seatStore(), JSON.stringify({ code: m.code, key: m.key })); } catch (e) { /* private mode */ }
       if (ROLE === "guest") G.wasIn = true;
-      else if (G.online) setLoad(`Ready. Your match code is ${m.code}: give it to the other player. Press Start a match, then talk to your squad.`);
       break;
-    case "peer":
-      if (!m.joined && ROLE === "guest") G.net = "hostgone";
+    case "peer":                                     // another player came or went (who is there: in each state)
+      if (!m.joined && m.team === 0 && MY !== 0) G.net = "hostgone";
       else if (m.joined) G.net = "in";
-      peerChanged(!!m.joined);
+      if (!m.joined && TEAMS[m.team] && m.team !== MY && G.present[m.team]) noteHeard(`${TEAMS[m.team].label}'s player left`);
       break;
     case "closed":
       G.net = "nomatch";
       break;
-    case "nomatch": case "full": case "version": case "error":
+    case "nomatch": case "full": case "started": case "version": case "error":
       G.net = m.type;
       G.netWhy = typeof m.why === "string" ? m.why.slice(0, 120) : "";
       break;
@@ -1180,22 +1229,103 @@ async function start() {
   ui.overlay.hidden = true;
   makeAudio();
   if (audioCtx.state === "suspended") audioCtx.resume();
-  await startMicSafely();
+  if (!mic.ctx) await startMicSafely();
   const me = keySoldier(MY), hellos = voice.lines && voice.lines.hello;
   if (me && hellos && hellos.length) playLine("hello", Math.floor(Math.random() * hellos.length), me);
 }
 
 ui.startBtn.addEventListener("click", start);
 
-/** The start card's buttons. The host's first: the two ways to play. 1 player starts at once; Multiplayer goes on to
- *  Start (a match for the other player to join) or, online, joining theirs by its code. */
+/** The start card's buttons. The host's first: the two ways to play. 1 player starts at once. Multiplayer is the
+ *  match's lobby (showLobby), on the host's page and on each joining player's, till the host starts the game; a page
+ *  that comes back to a game under way (a reload) gets a button back into it. */
 function showCard() {
-  const pick = ROLE === "host" && !MODE, multi = ROLE === "host" && MODE === "multi";
+  const pick = ROLE === "host" && !MODE, multi = MODE === "multi" && !quitting;
+  const there = multi && G.net === "in", lobby = there && G.lobby === true;
   ui.modes.hidden = !pick || quitting;
-  ui.startBtn.hidden = pick || quitting;
-  ui.backBtn.hidden = !multi || quitting;
-  ui.joinForm.hidden = !(multi && relayOnline) || quitting;
-  if (multi) ui.startBtn.textContent = "Start a match";
+  ui.lobby.hidden = !lobby;
+  ui.overlay.classList.toggle("in-lobby", lobby);    // (the card without its how-to-play lines: the lobby needs the room)
+  ui.startBtn.hidden = !(there && G.lobby === false);
+  ui.backBtn.hidden = !(multi && ROLE === "host");
+  ui.joinForm.hidden = !(multi && ROLE === "host" && relayOnline && !G.present.some((p, t) => p && t !== MY));
+  if (multi) ui.startBtn.textContent = "Back into the battle";
+  if (lobby) showLobby();
+  if (!multi || !serverReady || (JOIN && !relayOnline)) return;
+  if (!there) setLoad(netText() || "Connecting…", !["connecting", "off", "in"].includes(G.net));
+  else if (lobby) setLoad("");
+  else setLoad(G.lobby === false ? "The game is under way." : "Joining…");
+}
+
+/** The lobby, on the start card: who is in the match and who is ready; the game the host picks (every squad for
+ *  itself, or with four players two against two); each joining player's Ready, and the host's Start game. */
+function showLobby() {
+  const host = MY === 0, here = TEAMS.map((_, t) => t).filter((t) => G.present[t]);
+  const others = here.filter((t) => t !== 0);
+  ui.lobbyInvite.innerHTML = host ? inviteHtml()
+    : (G.online ? `Match <b class="code">${esc(G.room || "")}</b>. ` : "") +
+      `You command <b class="t${MY}">${TEAMS[MY].label}</b>.`;
+  ui.lobbyList.innerHTML = TEAMS.map((T, t) => {
+    const state = !G.present[t] ? '<span class="muted">open</span>' : t === 0 ? "<span>host</span>"
+      : G.ready[t] ? '<span class="ok">ready</span>' : '<span class="muted">not ready</span>';
+    return `<div class="seat${G.present[t] ? "" : " empty"}"><b class="t${t}">${T.label}</b>` +
+           `<small>${t === MY ? "you" : ""}</small>${state}</div>`;
+  }).join("");
+  for (const b of ui.lobbyModes.querySelectorAll("button")) {
+    b.setAttribute("aria-pressed", b.dataset.game === G.mode ? "true" : "false");
+    b.disabled = !host;
+  }
+  ui.readyBtn.hidden = host;
+  ui.readyBtn.textContent = G.ready[MY] ? "Not ready" : "Ready";
+  ui.readyBtn.classList.toggle("on", !!G.ready[MY]);
+  ui.goBtn.hidden = !host;
+  const why = !others.length ? "Waiting for players to join."
+    : !others.every((t) => G.ready[t]) ? "Waiting for everyone to click Ready."
+    : G.mode === "2v2" && here.length !== TEAMS.length ? "2 v 2 needs four players."
+    : "";
+  ui.goBtn.disabled = !!why;
+  const game = here.length < 3 ? "one squad against the other, on the usual battlefield"
+    : G.mode === "2v2" ? "2 v 2 on the cross: Orange and Green against Blue and Purple"
+    : "free for all on the cross: the last squad standing wins";
+  ui.lobbyNote.textContent = host ? why || `${here.length} players, ${game}. Press Start game.`
+    : G.ready[MY] ? `Ready. Waiting for the host to start the game (${game}).` : "Click Ready when you are.";
+}
+
+/** The match went into its lobby or out of it, or who is in it changed. */
+function lobbyChanged(was) {
+  if (MODE === "multi" && !quitting) {
+    if (was === true && G.lobby === false) start();                       // the host started the game
+    else if (G.lobby && ui.overlay.hidden) ui.overlay.hidden = false;     // back to the lobby
+  }
+  showCard();
+  showMatch();
+}
+
+/** A click in the lobby: the sound and the microphone may start from here on (a browser wants a click first), so the
+ *  game can begin the moment the host starts it. */
+function prime() {
+  makeAudio();
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  if (!mic.ctx) startMicSafely();
+}
+
+ui.readyBtn.addEventListener("click", () => {
+  prime();
+  sendOrders([{ kind: "ready", on: !G.ready[MY] }]);
+});
+ui.goBtn.addEventListener("click", () => {
+  prime();
+  sendOrders([{ kind: "start" }]);
+});
+ui.lobbyModes.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-game]");
+  if (b && !b.disabled) sendOrders([{ kind: "mode", mode: b.dataset.game }]);
+});
+
+/** This player's colour, on the tab and the start card's badge. */
+const badgeRing = [...document.querySelectorAll('.bot-badge [stroke="#ff8a5c"]')];
+function showMe() {
+  document.title = MY ? `Voice Ops · ${TEAMS[MY].label}` : "Voice Ops";
+  for (const el of badgeRing) el.setAttribute("stroke", TEAMS[MY].hot);
 }
 
 ui.modes.addEventListener("click", (e) => {
@@ -1209,10 +1339,9 @@ ui.modes.addEventListener("click", (e) => {
     start();
     return;
   }
-  ui.youAre.innerHTML = 'You command <b class="t0">Orange</b>, landing on the left. The other player joins from their ' +
-    'own PC and commands <b class="t1">Blue</b>, on the right.';
-  if (serverReady && G.net !== "in") setLoad("Ready. Press Start a match, then talk to your squad.");
-  ui.startBtn.focus();
+  prime();
+  ui.youAre.innerHTML = 'You command <b class="t0">Orange</b>, landing on the left. Up to three more players join ' +
+    "from their own PCs: you start the game once everyone is ready.";
 });
 ui.backBtn.addEventListener("click", () => { location.href = "/"; });    // the start card again, from its beginning
 
@@ -1268,16 +1397,14 @@ window.addEventListener("resize", layout);
 
 // ---- go ---------------------------------------------------------------------------------------------------------
 if (ROLE === "guest") {
-  document.title = "Voice Ops · Blue";
-  for (const el of document.querySelectorAll('.bot-badge [stroke="#ff8a5c"]')) el.setAttribute("stroke", "#5caaff");
-  ui.startBtn.textContent = "Join the battle";
+  showMe();
   if (JOIN) {
-    ui.youAre.innerHTML = `You're joining match <b class="code">${JOIN}</b>: you command <b class="t1">Blue</b>, landing ` +
-      'on the right, against the other player\'s <b class="t0">Orange</b> squad. <a href="/">Back</a>';
+    ui.youAre.innerHTML = `You're joining match <b class="code">${JOIN}</b>: you get the next free squad ` +
+      '(<b class="t1">Blue</b>, <b class="t2">Green</b> or <b class="t3">Purple</b>). <a href="/">Back</a>';
   } else {
     ui.quitBtn.lastChild.textContent = " Leave";
     ui.quitBtn.title = "Leave the battle (the host's game goes on)";
-    ui.youAre.innerHTML = 'You command <b class="t1">Blue</b>, landing on the right, against the host\'s <b class="t0">Orange</b> squad.';
+    ui.youAre.innerHTML = 'You get the next free squad, against the host\'s <b class="t0">Orange</b> squad.';
   }
 } else {
   ui.youAre.innerHTML = 'You command <b class="t0">Orange</b>, landing on the left, against <b class="t1">Blue</b>, on the right.';

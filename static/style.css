@@ -260,6 +260,43 @@ button {
   font-weight: 700;
 }
 #startBtn:hover { filter: brightness(1.08); }
+#startBtn[hidden] { display: none; }
+
+/* ---- the lobby (start card): who is in the match, the game, Ready and Start game ---- */
+.start-card { max-height: calc(100vh - 32px); overflow-y: auto; }
+.lobby { margin-top: 14px; text-align: left; }
+.in-lobby .start-card > p:not(#youAre):not(.load-state) { display: none; }
+.in-lobby .bot-badge { width: 48px; height: 48px; margin-top: 0; }
+.in-lobby .start-card { padding-top: 22px; padding-bottom: 22px; }
+.lobby[hidden] { display: none; }
+.lobby .match-info { margin-bottom: 12px; }
+.seats { display: grid; gap: 6px; }
+.seat {
+  display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center;
+  padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); font-size: 14px;
+}
+.seat.empty { opacity: 0.5; }
+.seat small { color: var(--muted); }
+.seat .ok { color: var(--go); font-weight: 700; }
+.game-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.game-modes button {
+  padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); color: var(--text);
+  font: inherit; text-align: center; cursor: pointer;
+}
+.game-modes button b { display: block; font-size: 15px; }
+.game-modes button small { display: block; font-size: 12px; color: var(--muted); }
+.game-modes button[aria-pressed="true"] { border-color: var(--go); background: #262b52; }
+.game-modes button:disabled { cursor: default; }
+.game-modes button:disabled:not([aria-pressed="true"]) { opacity: 0.5; }
+.lobby .load-state { text-align: center; margin: 12px 0 0; color: var(--muted); }
+.big-btn {
+  display: block; margin: 12px auto 0; background: var(--go); color: #0f2a1d; border: 0; border-radius: 12px;
+  padding: 12px 40px; font-size: 18px; font-weight: 700; cursor: pointer;
+}
+.big-btn[hidden] { display: none; }
+.big-btn:hover:not(:disabled) { filter: brightness(1.08); }
+.big-btn:disabled { opacity: 0.4; cursor: default; }
+.big-btn.on { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); }
 /* the ways to play */
 .modes { display: grid; gap: 10px; margin-top: 18px; }
 .modes button {
@@ -313,8 +350,14 @@ button.link {
 /* the two squads: Orange (the host's) and Blue (the other player's) */
 .t0 { color: #ff8a5c; }
 .t1 { color: #5caaff; }
+.t2 { color: #6ed684; }
+.t3 { color: #be8cff; }
 .member.t1.focus { border-color: rgba(92, 170, 255, 0.7); background: rgba(92, 170, 255, 0.08); }
 .member.t1.focus .who { color: #5caaff; }
+.member.t2.focus { border-color: rgba(110, 214, 132, 0.7); background: rgba(110, 214, 132, 0.08); }
+.member.t2.focus .who { color: #6ed684; }
+.member.t3.focus { border-color: rgba(190, 140, 255, 0.7); background: rgba(190, 140, 255, 0.08); }
+.member.t3.focus .who { color: #be8cff; }
 .match-info { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text); }
 .match-info .addr { color: var(--go); user-select: all; word-break: break-all; }
 .match-info .join-link {                                  /* "Send the other player this link:", and Copy */
@@ -354,4 +397,4 @@ button.link {
   border-radius: 10px;
   padding: 8px 16px;
 }
-#banner .t0, #banner .t1 { font-weight: 700; }
+#banner .t0, #banner .t1, #banner .t2, #banner .t3 { font-weight: 700; }

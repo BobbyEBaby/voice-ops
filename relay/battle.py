@@ -6,6 +6,12 @@ ever move that player's own squad. Here the soldiers move along their orders, th
 out, and a squad all down ends the round. Each player gets the battle as it stands many times a second (state_for),
 with their own squad's orders and notes, and the battlefield (field_msg) when a round starts on a new one.
 
+With three or four players (team 2 Green, team 3 Purple) the battlefield is a cross, a squad landing at the end of
+each arm, and the round goes to the last side standing: every squad for itself ("ffa"), or with four players two
+against two ("2v2": Orange and Green against Blue and Purple). A match server's match starts in its lobby: the
+players say they're ready, the first player (team 0) picks the game and starts it, and nobody new joins till that
+player takes it back to the lobby.
+
 Nothing here talks to the network or keeps time by itself: the server calls obey() with each player's orders and
 step() many times a second, with the time.
 """
@@ -29,9 +35,12 @@ ANSWERS_WAITING = 6                    # a squad's answers to orders, said one a
 SQUAD = [("alpha", "Alpha", (0, -1)), ("bravo", "Bravo", (1, -1)), ("charlie", "Charlie", (0, 0)), ("delta", "Delta", (1, 0))]
 NAMES = [s[0] for s in SQUAD]
 LABELS = {s[0]: s[1] for s in SQUAD}
-TEAMS = ["Orange", "Blue"]
+TEAMS = ["Orange", "Blue", "Green", "Purple"]
+MAX_SQUADS = len(TEAMS)
+CROSS, CROSS_ARM = 44, 16              # three or four squads: a cross this long each way, its arms this wide
+MODES = ("ffa", "2v2")                 # every squad for itself; or two against two (four players)
 ORDER_KINDS = {"move", "shoot", "stop", "undo", "restart", "new", "hint", "faster", "slower", "sleep", "wake", "focus",
-               "bots"}
+               "bots", "ready", "mode", "start", "lobby"}
 # 1 player: the computer commands the other squad, by the same rules as a player (its soldiers move and fire only as
 # it tells them, and one hit takes one out). It sends each soldier a few squares at a time toward the player's squad,
 # and when one of theirs is in a soldier's line of fire (its row or column, no cover between), that soldier halts,
@@ -171,23 +180,38 @@ class Field:
     building or a wreck), the zones are kept clear, and a piece that would cut any open square off is not put down, so
     every soldier can reach every open square."""
 
-    def __init__(self, w, h, seed):
+    def __init__(self, w, h, seed, squads=2):
         rand = random.Random(seed).random
         self.w, self.h, self.seed = w, h, seed
         self.solid = bytearray(w * h)
         self.cover, self.marks = [], []
-        my = h // 2
-        self.starts = [(1, my), (w - 3, my)]             # each squad's 2 by 2 block starts here (see SQUAD)
-        self.lzs = [(0, my - 1, 2, my + 1), (w - 3, my - 1, w - 1, my + 1)]
+        mx, my = w // 2, h // 2
+        # each squad's 2 by 2 block starts here (see SQUAD), in its zone, facing this way: the first two squads at the
+        # left and right, a third at the top, a fourth at the bottom
+        places = [((1, my), (0, my - 1, 2, my + 1), "right"), ((w - 3, my), (w - 3, my - 1, w - 1, my + 1), "left"),
+                  ((mx - 1, 2), (mx - 1, 0, mx + 1, 2), "down"), ((mx - 1, h - 2), (mx - 1, h - 3, mx + 1, h - 1), "up")]
+        self.starts = [p[0] for p in places[:squads]]
+        self.lzs = [p[1] for p in places[:squads]]
+        self.facings = [p[2] for p in places[:squads]]
+        self.void = []                                    # not ground at all: the corners round a cross (x0, y0, x1, y1)
+        if squads > 2:
+            a = CROSS_ARM // 2
+            self.void = [(0, 0, mx - a - 1, my - a - 1), (mx + a, 0, w - 1, my - a - 1),
+                         (0, my + a, mx - a - 1, h - 1), (mx + a, my + a, w - 1, h - 1)]
+            for x0, y0, x1, y1 in self.void:
+                for y in range(y0, y1 + 1):
+                    for x in range(x0, x1 + 1):
+                        self.solid[y * w + x] = 1
+        ground = w * h - sum(self.solid)
         keep = bytearray(w * h)                           # the zones and a square round them: no cover
         for x0, y0, x1, y1 in self.lzs:
             for y in range(y0 - 1, y1 + 2):
                 for x in range(x0 - 1, x1 + 2):
                     if self.inside(x, y):
                         keep[y * w + x] = 1
-        most = {"building": max(2, half_up(w * h / 170)), "wreck": max(1, half_up(w * h / 450))}
-        made, want, covered, tries = {}, half_up(w * h * COVER_SHARE), 0, 0
-        while covered < want and tries < 4000:
+        most = {"building": max(2, half_up(ground / 170)), "wreck": max(1, half_up(ground / 450))}
+        made, want, covered, tries = {}, half_up(ground * COVER_SHARE), 0, 0
+        while covered < want and tries < (4000 if not self.void else 9000):
             tries += 1
             p = cover_piece(rand)
             if made.get(p["kind"], 0) >= most.get(p["kind"], 10 ** 9):
@@ -211,6 +235,9 @@ class Field:
             self.marks.append({"x": round(rand() * w, 3), "y": round(rand() * h, 3), "size": round(0.6 + rand() * 0.8, 3),
                                "turn": round(rand() * math.pi, 3),
                                "kind": "crater" if r < 0.1 else "dirt" if r < 0.3 else "scorch" if r < 0.38 else "grass"})
+        if self.void:                                     # none off the ground, nor over its edge
+            self.marks = [m for m in self.marks if not any(
+                x0 - 1 <= m["x"] <= x1 + 2 and y0 - 1 <= m["y"] <= y1 + 2 for x0, y0, x1, y1 in self.void)]
 
     def inside(self, x, y):
         return 0 <= x < self.w and 0 <= y < self.h
@@ -277,7 +304,7 @@ class Field:
         """The battlefield, for the pages to draw."""
         return {"type": "field", "seed": self.seed, "w": self.w, "h": self.h,
                 "cover": [{**p, "cells": [list(c) for c in p["cells"]]} for p in self.cover],
-                "marks": self.marks, "starts": [list(s) for s in self.starts],
+                "marks": self.marks, "starts": [list(s) for s in self.starts], "void": [list(v) for v in self.void],
                 "lzs": [{"x0": a, "y0": b, "x1": c, "y1": d} for a, b, c, d in self.lzs]}
 
 
@@ -301,8 +328,10 @@ def clean_orders(actions):
                 o[k] = max(lo, min(hi, int(v)))
         if "far" in a:
             o["far"] = bool(a["far"])
-        if "on" in a:                         # "bots": on or off
+        if "on" in a:                         # "bots" and "ready": on or off
             o["on"] = bool(a["on"])
+        if a.get("mode") in MODES:
+            o["mode"] = a["mode"]
         who = clean_names(a.get("who"))
         if who:
             o["who"] = who
@@ -316,10 +345,10 @@ def number(v, lo, hi, default=0):
 
 # ---- the soldiers -------------------------------------------------------------------------------------------------
 class Soldier:
-    def __init__(self, team, name, x, y):
+    def __init__(self, team, name, x, y, facing=None):
         self.team, self.name, self.label = team, name, LABELS[name]
         self.x, self.y, self.rx, self.ry = x, y, float(x), float(y)
-        self.facing = "left" if team else "right"
+        self.facing = facing or ("left" if team else "right")
         self.moving, self.frm, self.to, self.t = False, None, None, 0.0
         self.shake, self.shake_dir = 0.0, "right"
         self.bubble = None           # (text, until)
@@ -346,22 +375,32 @@ class Soldier:
 
 # ---- a match ------------------------------------------------------------------------------------------------------
 class Match:
-    """Two squads on a battlefield, round after round. present[team]: that squad's player is connected (with nobody
+    """Squads on a battlefield, round after round. present[team]: that squad's player is connected (with nobody
     there, a squad just stands, unless bots[team]: then the computer commands it; an order to start the next round
-    mid-round counts only then)."""
+    mid-round counts only then).
 
-    def __init__(self, seed=None):
+    seats: how many players it has room for (2, or MAX_SQUADS on a match server); every list by team is that long.
+    active: the teams in the battle (two of them on the plain battlefield, more on the cross); side[team]: squads
+    with the same number are on one side, and a round goes to the last side standing.
+    lobby: the players are still gathering (a match server's match starts so): nothing moves, each says "ready", and
+    team 0 picks the game ("mode") and starts it ("start") with whoever is there, or takes it back ("lobby")."""
+
+    def __init__(self, seed=None, seats=2, lobby=False):
         self.rng = random.Random(seed)
-        self.present = [False, False]
-        self.bots = [False, False]   # a squad the computer commands: the other squad's player is playing by themself
+        self.size = seats
+        self.present = [False] * seats
+        self.bots = [False] * seats  # a squad the computer commands: the other squad's player is playing by themself
         self.level = 1               # ... and how well it does (see BOT_LEVELS)
-        self.outbox = [[], []]       # each player's sounds, sparks, lines and notes, till their next state
+        self.outbox = [[] for _ in range(seats)]     # each player's sounds, sparks, lines and notes, till their next state
         self.now = 0.0
         self.last_step = None
-        self.score, self.round, self.speed = [0, 0], 0, 2
-        self.asleep = [False, False]         # each player's "stop listening": their spoken orders wait for "wake up"
-        self.voice_at = [-100.0, -100.0]
+        self.score, self.round, self.speed = [0] * seats, 0, 2
+        self.asleep = [False] * seats        # each player's "stop listening": their spoken orders wait for "wake up"
+        self.voice_at = [-100.0] * seats
         self.last_pick = {}
+        self.active, self.side, self.mode = [0, 1], list(range(seats)), "ffa"
+        self.has_lobby = self.lobby = lobby
+        self.ready = [False] * seats
         self.seed = None
         self.setup_round(self.new_seed())
 
@@ -369,6 +408,7 @@ class Match:
     def set_present(self, team, there, now):
         self.now = now
         self.present[team] = there
+        self.ready[team] = False
         if there:
             self.bots[team] = False          # a player came: the squad is theirs
         self.outbox[team] = []
@@ -379,8 +419,8 @@ class Match:
                 self.stop_soldier(m)
 
     def ev(self, e, team=None):
-        """Something for one player (team), or both: sent with their next state."""
-        for t in (0, 1):
+        """Something for one player (team), or all: sent with their next state."""
+        for t in range(self.size):
             if (team is None or t == team) and self.present[t]:
                 self.outbox[t].append(e)
                 del self.outbox[t][:-200]
@@ -398,35 +438,76 @@ class Match:
     def setup_round(self, seed):
         """A round on the battlefield with this seed (the same seed again: "start over"), both squads in their zones."""
         self.seed = seed
-        self.field = Field(MAP_W, MAP_H, seed)
+        plain = len(self.active) <= 2                    # two squads: the plain battlefield; more: the cross
+        self.field = Field(MAP_W if plain else CROSS, MAP_H if plain else CROSS, seed, len(self.active))
         self.squad = []
-        for team in (0, 1):
-            sx, sy = self.field.starts[team]
-            self.squad += [Soldier(team, name, sx + at[0], sy + at[1]) for name, _, at in SQUAD]
+        for slot, team in enumerate(self.active):
+            sx, sy = self.field.starts[slot]
+            self.squad += [Soldier(team, name, sx + at[0], sy + at[1], self.field.facings[slot]) for name, _, at in SQUAD]
         for m in self.squad:
             m.bot_at = self.now + self.rng.uniform(*BOT_START) * bot_level(self.level)["slow"]
-        self.focus = [self.soldier_of(0, "alpha"), self.soldier_of(1, "alpha")]
+        self.focus = [self.soldier_of(t, "alpha") for t in range(self.size)]
         self.t0 = self.final_time = None
         self.round += 1
-        self.over, self.winner, self.over_at = False, -1, 0.0
+        self.over, self.winner, self.winners, self.over_at = False, -1, [], 0.0
         self.bolts = []
-        self.answers = [[], []]              # each squad's answers to orders, waiting their turn to be said
-        self.answered_until = [0.0, 0.0]     # when each squad's answer being said ends
+        self.answers = [[] for _ in range(self.size)]     # each squad's answers to orders, waiting their turn to be said
+        self.answered_until = [0.0] * self.size          # when each squad's answer being said ends
         self.ev({"k": "round"})
 
-    def new_match(self, now):
-        """A new match (the other player has just joined): 0 - 0, round 1, a fresh battlefield."""
+    def new_match(self, now, hello=True):
+        """A new match (the players have just come together): 0 - 0, round 1, a fresh battlefield."""
         self.now = now
-        self.score, self.round, self.asleep, self.level = [0, 0], 0, [False, False], 1
+        self.score, self.round, self.asleep, self.level = [0] * self.size, 0, [False] * self.size, 1
         self.setup_round(self.new_seed())
-        for team in (0, 1):
+        for team in self.active if hello else []:
             self.bot_says("hello", True, self.key_soldier(team))
 
     def next_round(self, same_map=False):
         """The next round: a fresh battlefield, or the same one again ("start over"). The score stays."""
         self.setup_round(self.seed if same_map else self.new_seed())
-        for team in (0, 1):
+        for team in self.active:
             self.bot_says("restart" if same_map else "fresh", True, self.key_soldier(team))
+
+    # -- the lobby --
+    def to_lobby(self):
+        """Back to the lobby: nobody is ready, no computer's squad, and two squads on the plain battlefield behind it."""
+        self.lobby = True
+        self.bots, self.ready = [False] * self.size, [False] * self.size
+        self.active, self.side = [0, 1], list(range(self.size))
+        self.new_match(self.now, hello=False)
+
+    def lobby_order(self, team, a):
+        """"ready" from any player; "mode", "start" and "lobby" from the first player (team 0) only."""
+        kind = a["kind"]
+        if not self.has_lobby:
+            return
+        if kind == "lobby":
+            if team == 0 and not self.lobby:
+                self.to_lobby()
+            return
+        if not self.lobby:
+            return
+        if kind == "ready":
+            self.ready[team] = bool(a.get("on", True))
+        elif team != 0:
+            return
+        elif kind == "mode":
+            if a.get("mode") in MODES:
+                self.mode = a["mode"]
+        elif kind == "start":
+            here = [t for t in range(self.size) if self.present[t]]
+            if len(here) < 2:
+                self.note(0, "Nobody has joined yet")
+            elif not all(self.ready[t] for t in here if t != 0):
+                self.note(0, "Not everyone is ready yet")
+            elif self.mode == "2v2" and len(here) != MAX_SQUADS:
+                self.note(0, "2 v 2 needs four players")
+            else:
+                self.active = here
+                self.side = [t % 2 for t in range(self.size)] if self.mode == "2v2" else list(range(self.size))
+                self.lobby = False
+                self.new_match(self.now)
 
     def elapsed(self):
         if self.final_time is not None:
@@ -503,7 +584,7 @@ class Match:
 
     def say_answers(self):
         """The answers whose turn it is, said: in a bubble both players see, and in its voice on its own player's PC."""
-        for team in (0, 1):
+        for team in range(self.size):
             q = self.answers[team]
             while q and q[0]["at"] <= self.now:
                 w = q.pop(0)
@@ -529,6 +610,8 @@ class Match:
         if actions:
             # said or typed (these come with how many words): the soldiers given an order answer; keys get no answer
             self.perform(actions, spoken, team, answer="words" in msg)
+            return
+        if self.lobby:
             return
         words = number(msg.get("words"), 0, 999)
         quiet = msg.get("quiet", True) is not False          # not a soldier's own voice, heard as it finished
@@ -567,20 +650,32 @@ class Match:
                             self.stop_soldier(m)
                     self.bot_says(kind, True, self.key_soldier(team))
                 continue
+            if kind in ("ready", "mode", "start", "lobby"):
+                self.lobby_order(team, a)
+                continue
             if self.asleep[team] and spoken:
                 continue
-            if kind == "bots":                # 1 player: the computer commands the other squad, while no player does
+            if kind == "bots":                # 1 player: the computer commands Blue, while no other player is there
                 on = bool(a.get("on"))
-                if on and self.present[1 - team]:
+                if team != 0:
+                    pass
+                elif on and any(self.present[t] for t in range(self.size) if t != team):
                     self.note(team, "The other player is here")
-                elif on != self.bots[1 - team]:
-                    self.bots[1 - team] = on
-                    self.new_match(self.now)
+                elif on != self.bots[1]:
+                    self.bots[1] = on
+                    if on or not self.has_lobby:
+                        self.lobby = False
+                        self.active, self.side = [0, 1], list(range(self.size))
+                        self.new_match(self.now)
+                    else:
+                        self.to_lobby()
+                continue
+            if self.lobby:
                 continue
             if kind in ("restart", "new"):
-                # between rounds, either player at once; in the middle of one only while practising alone (by key or
+                # between rounds, any player at once; in the middle of one only while practising alone (by key or
                 # typing: a stray "new map" in a sentence shouldn't throw a round away)
-                if self.over or (not spoken and not self.present[1 - team]):
+                if self.over or (not spoken and not any(self.present[t] for t in self.active if t != team)):
                     self.next_round(kind == "restart")
                 else:
                     self.note(team, "Finish the round first")
@@ -797,11 +892,11 @@ class Match:
         for s in self.bolts:
             dx, dy, before = DX[s["dir"]], DY[s["dir"]], s["d"]
             s["d"] = min(s["end"], s["d"] + SHOT_SPEED * dt)
-            # a soldier of the other squad it passed over since the last step is hit; shots pass through their own squad
+            # a soldier of another side it passed over since the last step is hit; shots pass through their own side
             hit = None
             if not self.over:
                 for o in self.squad:
-                    if o.down or o.team == s["by"].team:
+                    if o.down or self.side[o.team] == self.side[s["by"].team]:
                         continue
                     along = (o.rx - s["sx"]) * dx + (o.ry - s["sy"]) * dy
                     across = abs((o.rx - s["sx"]) * dy - (o.ry - s["sy"]) * dx)
@@ -827,28 +922,33 @@ class Match:
         left = len(self.standing(m.team))
         if left:
             self.ev({"k": "down", "name": m.name, "left": left}, m.team)
-        if not self.standing(0) or not self.standing(1):
+        if len(self.sides_standing()) <= 1:
             self.end_round()
 
+    def sides_standing(self):
+        """The sides with a soldier still in the fight."""
+        return {self.side[t] for t in self.active if self.standing(t)}
+
     def end_round(self):
-        """A squad is down: the other wins the round. The next starts on a fresh battlefield in a moment."""
-        a, b = len(self.standing(0)), len(self.standing(1))
+        """One side is left (or none): it wins the round. The next starts on a fresh battlefield in a moment."""
+        left = self.sides_standing()
         self.final_time = self.elapsed()
         self.over = True
-        self.winner = 0 if a and not b else 1 if b and not a else -1
+        self.winners = [t for t in self.active if self.side[t] in left] if len(left) == 1 else []
+        self.winner = self.winners[0] if self.winners else -1       # (-1: a draw)
         self.over_at = self.now
-        if self.winner >= 0:
-            self.score[self.winner] += 1
-            if self.bots[1 - self.winner]:       # the player beat the computer: the next round is a level up
-                self.level = min(LEVEL_MAX, self.level + 1)
+        for t in self.winners:
+            self.score[t] += 1
+        if self.winners and any(self.bots[t] for t in self.active if t not in self.winners):
+            self.level = min(LEVEL_MAX, self.level + 1)      # the player beat the computer: the next round is a level up
         for m in self.squad:
             m.queue, m.shot_queue = [], []
             if m.current:
                 m.current["stop"] = True
-        if self.winner >= 0:
-            self.sfx("win", self.winner)
-            self.sfx("caught", 1 - self.winner)
-            up = self.standing(self.winner)
+        if self.winners:
+            for t in self.active:
+                self.sfx("win" if t in self.winners else "caught", t)
+            up = [m for t in self.winners for m in self.standing(t)]
             self.bot_says("win", True, up[0] if up else None)
 
     # -- the computer's squad --
@@ -927,10 +1027,10 @@ class Match:
     def run_bots(self):
         if self.over:
             return
-        for team in (0, 1):
+        for team in self.active:
             if not self.bots[team]:
                 continue
-            foes = self.standing(1 - team)
+            foes = [m for t in self.active if self.side[t] != self.side[team] for m in self.standing(t)]
             for m in self.standing(team):
                 if self.now >= m.bot_at and foes:
                     self.bot_think(m, foes)
@@ -940,6 +1040,8 @@ class Match:
         """The battle, on to this moment."""
         dt = 0.0 if self.last_step is None else max(0.0, min(0.1, now - self.last_step))
         self.last_step = self.now = now
+        if self.lobby:                          # the players are still gathering: nothing moves
+            return
         self.run_bots()
         self.move_squads(dt)
         self.update_shots(dt)
@@ -949,7 +1051,8 @@ class Match:
 
     # -- what the players get --
     def field_msg(self):
-        return self.field.msg()
+        """The battlefield, and whose each landing zone is (teams, in the zones' order)."""
+        return {**self.field.msg(), "teams": self.active}
 
     def state_for(self, team):
         """The battle as it stands, for one player: both squads, their own squad's orders, the shots in flight, and the
@@ -967,7 +1070,8 @@ class Match:
                "winner": self.winner,
                "next": max(0, math.ceil(NEXT_ROUND_AFTER - (now - self.over_at))) if self.over else 0,
                "t": r2(self.elapsed()), "speed": self.speed, "asleep": self.asleep, "present": self.present,
-               "bots": self.bots, "level": self.level,
+               "bots": self.bots, "level": self.level, "lobby": self.lobby, "ready": self.ready, "mode": self.mode,
+               "active": self.active, "side": self.side, "winners": self.winners,
                "focus": [m.name if m else None for m in self.focus], "sq": sq,
                "bolts": [[b["sx"], b["sy"], b["dir"], r2(b["d"]), r2(b["end"]), b["by"].team] for b in self.bolts],
                "ev": self.outbox[team]}

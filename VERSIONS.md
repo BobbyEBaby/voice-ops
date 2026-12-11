@@ -17,7 +17,8 @@ and the online match server must run it too.
 | `robert-v7` | 2026-12-10 | Everything as in the original again (40 by 26 battlefield, no fog, one hit takes a soldier out, no artillery, no time to give orders, soldiers move and fire only on orders), keeping the field-radio voice, push to talk (on at start) and the start card's choice: 1 player (the computer commands Blue, new for these rules) or multiplayer. The choice of playing with no opponent is gone. | yes, 2026-12-10 |
 | `robert-v8` | 2026-12-10 | The computer opponent plays in levels: level 1 at half pace and simpler, a level up (quicker, smarter) for each round the player wins, to level 9. | yes, 2026-12-10 |
 | `robert-v9` | 2026-12-10 | `VoiceOpsSetup.exe`, one file to send a player: it fetches the newest game, makes a desktop icon and starts the installer. The game itself is as in version 8. | yes, 2026-12-10 |
-| `robert-v10` | 2026-12-10 | Push to talk starts switched off (the squad listens all the time); its button switches it on. | no |
+| `robert-v10` | 2026-12-10 | Push to talk starts switched off (the squad listens all the time); its button switches it on. | yes, 2026-12-10 |
+| `robert-v11` | 2026-12-11 | Multiplayer for two to four players: a lobby on the start card (each player presses Ready, the first player presses Start game, and nobody joins a game under way); three or four play on a cross-shaped battlefield, free for all or 2 v 2. Two players and 1 player play as before. Protocol 5. | no |
 
 ## The match server
 

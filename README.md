@@ -94,21 +94,33 @@ them. Without internet, the game starts as it is. The version shows by the game'
   forward, it only notices a soldier near it, and its soldiers sometimes wander); each round you win is a level up,
   quicker and smarter (from level 3 two of its soldiers come round a side), to level 9; a round you lose is played
   again at the same level. The Battle card shows the level. It starts at once and stays on this PC: nothing goes
-  online, and no one can join. (**Change how you play**, on the Battle card, brings the start card back.) **Multiplayer**: another player
-  commands Blue, as follows.
-- **To start a match**, choose **Multiplayer**, then press **Start a match**. The **Battle** card (top right) shows your match code, such as `KQFT`, and
-  its link, such as `https://voiceops-mine-relay.fly.dev/join/KQFT`: press **Copy** and send the link to the other player
-  (or just tell them the code). Till they join, Blue just stands there, and you can practise on it.
-- **To join one**, click the other player's link and press **Open Voice Ops and join**; allow it when the browser asks
-  whether to open Voice Ops. Your Voice Ops starts in their match (or, if it's open, goes there), and you press **Join
-  the battle**. The link's page says how to get Voice Ops if you haven't yet. Or choose **Multiplayer** and type their code on the start card
-  ("Joining the other player's match instead?") and press **Join**. **Leave this match** on the Battle card takes you
-  back to your own.
+  online, and no one can join. (**Change how you play**, on the Battle card, brings the start card back.) **Multiplayer**: two to four
+  players, each with a squad, as follows.
+- **To start a match**, choose **Multiplayer**. The start card becomes the match's **lobby**: it shows your match code,
+  such as `KQFT`, and its link, such as `https://voiceops-mine-relay.fly.dev/join/KQFT`: press **Copy** and send the
+  link to the other players (or just tell them the code). You command Orange; those who join get Blue, Green and
+  Purple, in the order they come. The lobby lists who is there and who is ready.
+- **To join one**, click the link and press **Open Voice Ops and join**; allow it when the browser asks whether to open
+  Voice Ops. Your Voice Ops starts in that match's lobby (or, if it's open, goes there). The link's page says how to
+  get Voice Ops if you haven't yet. Or choose **Multiplayer** and type the code on the start card ("Joining another
+  player's match instead?") and press **Join**. In the lobby, press **Ready**. **Leave this match** on the Battle card
+  takes you back to your own.
+- **The game starts when the first player presses Start game**, which they can once everyone else has pressed Ready.
+  From then on nobody new can join, so no one arrives in the middle of a game; a player whose game drops out comes
+  back to their own squad. The first player's Battle card has **Back to the lobby**, to let more players in or to
+  change the game: that ends the match under way.
+- **Two players** play as ever: Orange on the left against Blue on the right, on the usual battlefield. **Three or
+  four** play on a battlefield shaped like a cross, a squad landing at the end of each arm (Green at the top, Purple
+  at the bottom). Before starting, the first player picks the game: **Free for all** (every squad for itself, and the
+  last squad standing wins the round) or, with four players, **2 v 2** (Orange and Green against Blue and Purple:
+  shots pass through your own side, and a side wins when both squads of the other are down).
+- On one network without a match server online, a second player can join from the host's https address as before;
+  a third and fourth need the match server online (each player's own Voice Ops hears them).
 - The link works once Voice Ops has been installed or started on that PC: either one tells Windows that `voiceops://`
   links (what the page's button opens) are for this folder's Voice Ops, for your Windows user only. To take that away,
   run `Remove-Item -Recurse HKCU:\Software\Classes\voiceops` in PowerShell. A web page can't send your game anywhere
   by itself: the browser asks you first, and the game takes a link only from its own launcher.
-- When Blue joins, the match starts: 0 – 0, round 1, a fresh battlefield. The match lives on the match server, so a
+- When the game starts it is 0 – 0, round 1, on a fresh battlefield. The match lives on the match server, so a
   window can be minimised, covered or reloaded: a game that reloads, or loses touch for a moment, finds its match again
   by itself, in the same seat, score and all. While a player is away, their squad just stands where it is. If Orange's
   game stays away for two minutes, the match closes.

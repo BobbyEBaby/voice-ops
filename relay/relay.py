@@ -1,14 +1,16 @@
-"""Voice Ops match server: runs the battle for two players, who find each other by a match code.
+"""Voice Ops match server: runs the battle for two to four players, who find each other by a match code.
 
 Each player runs Voice Ops on their own PC: its ears (Whisper, on that PC's graphics card) hear only that player, and
 it turns what they say into orders. Only those orders come here, never sound or words: an order says which soldiers do
 what, and at most how many words it had. Here the battle runs (battle.py), 20 steps a second, and each player gets it
 back as it stands, with their own squad's orders and notes. Each player's orders only ever move their own squad.
 
-The player who starts a match gets a code, such as KQFT, and commands Orange; the other types the code in and
-commands Blue. Till Blue comes, Orange can practise: Blue just stands there. A player whose line drops comes back to
-the same match with the key they were given, score and all; a match whose Orange player stays away is closed after a
-while. Nothing is kept on disk, and the log has only codes and counts.
+The player who starts a match gets a code, such as KQFT, and commands Orange; up to three more type the code in and
+get Blue, Green and Purple, in the order they come. They gather in the match's lobby: each says they're ready, and
+the first player picks the game (every squad for itself, or with four players two against two) and starts it. Once it
+has started nobody new can join, till the first player takes the match back to its lobby. A player whose line drops
+comes back to the same match with the key they were given, score and all; a match whose Orange player stays away is
+closed after a while. Nothing is kept on disk, and the log has only codes and counts.
 
     python relay.py                listens on port 8080, or $PORT (--port N, --host 0.0.0.0)
 
@@ -18,17 +20,18 @@ Voice Ops runs this same server inside itself (voicemaze.py, at /match) for prac
 the same network, so the pages always play the same way.
 
 From a page, the first message on its websocket:
-    {"type": "create", "v": 4, "code": "KQFT", "key": "..."}   start a match (code and key: the same one back)
-    {"type": "join", "v": 4, "code": "KQFT", "key": "..."}     join one (key: the same seat back)
+    {"type": "create", "v": 5, "code": "KQFT", "key": "..."}   start a match (code and key: the same one back)
+    {"type": "join", "v": 5, "code": "KQFT", "key": "..."}     join one (key: the same seat back)
 then its player's orders, any time:
     {"type": "orders", "actions": [...], "spoken": true, "words": 3, "quiet": true, ...}   (battle.Match.obey;
     "words" means said or typed, not keyed, so the soldiers given an order answer it)
 To a page:
-    {"type": "room", "code": "KQFT", "role": "host" | "guest", "key": "..."}
-    {"type": "peer", "joined": true | false}                   the other player came or went
+    {"type": "room", "code": "KQFT", "role": "host" | "guest", "team": 0..3, "key": "..."}
+    {"type": "peer", "joined": true | false, "team": 0..3}     another player came or went
     {"type": "field", ...}                                     a new battlefield (battle.Field.msg)
     {"type": "state", ...}                                     the battle, 20 times a second (battle.Match.state_for)
-    {"type": "nomatch"} / {"type": "full"} / {"type": "version", "need": 4} / {"type": "closed"}   and it closes
+    {"type": "nomatch"} / {"type": "full"} / {"type": "started"} / {"type": "version", "need": 5} / {"type": "closed"}
+                                                               and it closes ("started": the game is under way)
 """
 import asyncio
 import json
@@ -45,7 +48,8 @@ from aiohttp import WSMsgType, web  # noqa: E402
 
 import battle  # noqa: E402
 
-VERSION = 4                           # the pages' protocol; a page sends its own as "v"
+VERSION = 5                           # the pages' protocol; a page sends its own as "v"
+SEATS = battle.MAX_SQUADS             # players a match has room for
 LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"  # no I or O: codes are read out over the phone
 CODE_LEN = 4
 MAX_ROOMS = 1000
@@ -97,9 +101,9 @@ class Seat:
 class Room:
     def __init__(self, code):
         self.code = code
-        self.match = battle.Match()
-        self.seats = [None, None]                  # Orange's line, Blue's line
-        self.keys = [secrets.token_urlsafe(12), None]
+        self.match = battle.Match(seats=SEATS, lobby=True)
+        self.seats = [None] * SEATS                # each player's line: Orange's, Blue's, Green's, Purple's
+        self.keys = [secrets.token_urlsafe(12)] + [None] * (SEATS - 1)
         self.made = time.time()
         self.host_gone_at = None
 
@@ -153,7 +157,7 @@ def close_room(room, why):
             seat.put({"type": "closed"})
             seat.close()
             asyncio.create_task(seat.ws.close())
-    room.seats = [None, None]
+    room.seats = [None] * SEATS
 
 
 async def start_ticker(app):
@@ -183,7 +187,6 @@ async def ws_handler(request):
 
     code, key = str(first.get("code") or "").upper()[:8], first.get("key")
     room = ROOMS.get(code)
-    fresh = False                                   # a new player in that seat: a new match
     if first["type"] == "create":
         team = 0
         if room is None or not key or key != room.keys[0]:      # not this match's Orange player coming back
@@ -195,14 +198,20 @@ async def ws_handler(request):
             room = ROOMS[code] = Room(code)
             say(f"{code} opened ({len(ROOMS)} matches)")
     else:
-        team = 1
         if room is None:
             return await refuse(ws, {"type": "nomatch", "code": code})
-        if not key or key != room.keys[1]:          # not this match's Blue player coming back
-            if room.seats[1] is not None:
+        match = room.match
+        team = next((t for t in range(1, SEATS) if key and key == room.keys[t]), None)    # one of its players, back
+        if team is not None and not match.lobby and team not in match.active:
+            team = None                             # ... who left before the game started: a newcomer now
+        if team is None:
+            if not match.lobby:                     # the game is under way: nobody new till it's back in its lobby
+                return await refuse(ws, {"type": "started", "code": code})
+            team = next((t for t in range(1, SEATS) if room.seats[t] is None), None)
+            if team is None:
                 return await refuse(ws, {"type": "full", "code": code})
-            room.keys[1], fresh = secrets.token_urlsafe(12), True
-            say(f"{code} joined")
+            room.keys[team] = secrets.token_urlsafe(12)
+            say(f"{code} joined ({battle.TEAMS[team]})")
 
     now = time.monotonic()
     old, seat = room.seats[team], Seat(ws, room.keys[team])
@@ -213,13 +222,13 @@ async def ws_handler(request):
     if team == 0:
         room.host_gone_at = None
     room.match.set_present(team, True, now)
-    if fresh:
-        room.match.new_match(now)
-    other = room.seats[1 - team]
-    seat.put({"type": "room", "code": code, "role": "host" if team == 0 else "guest", "key": room.keys[team]})
-    seat.put({"type": "peer", "joined": other is not None})
-    if other is not None and old is None:
-        other.put({"type": "peer", "joined": True})
+    others = [s for t, s in enumerate(room.seats) if s is not None and t != team]
+    seat.put({"type": "room", "code": code, "role": "host" if team == 0 else "guest", "team": team,
+              "key": room.keys[team]})
+    seat.put({"type": "peer", "joined": bool(others), "team": 0 if team else 1})
+    if old is None:
+        for other in others:
+            other.put({"type": "peer", "joined": True, "team": team})
 
     try:
         async for msg in ws:
@@ -238,14 +247,12 @@ async def ws_handler(request):
         if room.seats[team] is seat:
             room.seats[team] = None
             room.match.set_present(team, False, time.monotonic())
-            other = room.seats[1 - team]
-            if other is not None:
-                other.put({"type": "peer", "joined": False})
+            for other in room.seats:
+                if other is not None:
+                    other.put({"type": "peer", "joined": False, "team": team})
             if team == 0:
                 room.host_gone_at = time.monotonic()
-                say(f"{code}: Orange's game left")
-            else:
-                say(f"{code}: Blue's game left")
+            say(f"{code}: {battle.TEAMS[team]}'s game left")
     return ws
 
 
@@ -281,7 +288,7 @@ JOIN_PAGE = """<!doctype html>
 <p>@LEAD</p>
 <a class="go" href="voiceops://join/@CODE">Open Voice Ops and join @CODE</a>
 <p class="muted">Your browser asks first whether to open it: allow it. Voice Ops starts (or, if it's open, goes) straight
-into the match, where you command Blue.</p>
+into the match, where you get the next free squad.</p>
 <h2>Nothing happened?</h2>
 <p class="muted">Then Voice Ops isn't on this PC yet, or hasn't been started since it was updated:</p>
 <ol>
@@ -307,8 +314,11 @@ async def join_page(request):
     if room is None:
         lead = (f'No match <span class="code">{code}</span> is open right now: it may have ended. Ask the other player '
                 "for a new link: it's on the Battle card in their Voice Ops.")
-    elif room.seats[1] is not None:
-        lead = f'Match <span class="code">{code}</span> already has both its players.'
+    elif not room.match.lobby:
+        lead = (f'Match <span class="code">{code}</span> has already started. You can join when the player who started '
+                "it takes it back to the lobby.")
+    elif all(s is not None for s in room.seats):
+        lead = f'Match <span class="code">{code}</span> already has all four of its players.'
     else:
         lead = f'The other player\'s match <span class="code">{code}</span> is waiting for you.'
     page = (JOIN_PAGE.replace("@LEAD", lead).replace("@CODE", code).replace("@DOWNLOAD", DOWNLOAD).replace("@SETUP", SETUP)

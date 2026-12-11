@@ -681,10 +681,18 @@ function drawTurret(cx, cy, along, flip, aim, seed, now) {
 // ---- the ground ---------------------------------------------------------------------------------------------------
 /** The battlefield's slab: its sides of earth, then (on the ground plane) the squares, the marks and the zones. */
 function drawGroundAll(f, now) {
-  drawBox({ x0: 0, y0: 0, x1: f.w, y1: f.h, z0: -0.7, z1: 0, side: "#5a4a32", top: GROUND[0] });
+  const off = (x, y) => f.empty.some((v) => x >= v.x0 && x <= v.x1 && y >= v.y0 && y <= v.y1);
+  if (f.empty.length) {                                          // a cross: its two arms (the corners are not ground)
+    const x0 = f.empty[0].x1 + 1, y0 = f.empty[0].y1 + 1, x1 = f.empty[3].x0, y1 = f.empty[3].y0;
+    drawBox({ x0: 0, y0, x1: f.w, y1, z0: -0.7, z1: 0, side: "#5a4a32", top: GROUND[0] });
+    drawBox({ x0, y0: 0, x1, y1: f.h, z0: -0.7, z1: 0, side: "#5a4a32", top: GROUND[0] });
+    drawBox({ x0: 0, y0, x1: f.w, y1, z0: -0.01, z1: 0, side: GROUND[0], top: GROUND[0] });   // (over the other arm's edge)
+  } else {
+    drawBox({ x0: 0, y0: 0, x1: f.w, y1: f.h, z0: -0.7, z1: 0, side: "#5a4a32", top: GROUND[0] });
+  }
   onPlane(0);
   ctx.fillStyle = GROUND[1];
-  for (let y = 0; y < f.h; y++) for (let x = (y + 1) & 1; x < f.w; x += 2) ctx.fillRect(x, y, 1, 1);
+  for (let y = 0; y < f.h; y++) for (let x = (y + 1) & 1; x < f.w; x += 2) if (!off(x, y)) ctx.fillRect(x, y, 1, 1);
   ctx.lineCap = "round";
   for (const m of f.marks) {                                     // craters, dirt, scorch marks, grass
     const r = m.size * 0.5;
@@ -708,8 +716,8 @@ function drawGroundAll(f, now) {
       ctx.fill();
     }
   }
-  f.lzs.forEach((z, team) => {                                    // each squad's landing zone, in its colour
-    const c = TEAMS[team].ring;
+  f.lzs.forEach((z, i) => {                                       // each squad's landing zone, in its colour
+    const c = TEAMS[f.teams[i]].ring;
     ctx.fillStyle = `rgba(${c}, 0.12)`;
     ctx.fillRect(z.x0, z.y0, z.x1 - z.x0 + 1, z.y1 - z.y0 + 1);
     cornerMarks(z, `rgba(${c}, 0.6)`);

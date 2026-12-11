@@ -13,7 +13,7 @@
   <div class="stats">
     <div class="stat"><span class="label">Round</span><span id="round" class="value">–</span></div>
     <div class="stat"><span class="label">Time</span><span id="time" class="value">0.0</span></div>
-    <div class="stat"><span class="label"><span class="t0">Orange</span> – <span class="t1">Blue</span></span><span id="score" class="value">0 – 0</span></div>
+    <div class="stat"><span id="scoreLabel" class="label"><span class="t0">Orange</span> – <span class="t1">Blue</span></span><span id="score" class="value">0 – 0</span></div>
     <div class="stat"><span class="label">Your squad</span><span id="mine" class="value">4/4</span></div>
     <div class="stat"><span class="label">Theirs</span><span id="theirs" class="value">4/4</span></div>
     <div class="stat"><span class="label">Commands</span><span id="cmds" class="value">0</span></div>
@@ -95,12 +95,23 @@
     <p id="loadState" class="load-state">Connecting…</p>
     <div id="modes" class="modes" hidden>
       <button type="button" data-mode="bots"><b>1 player</b><small>against the computer: it commands Blue, and gets harder each round you win</small></button>
-      <button type="button" data-mode="multi"><b>Multiplayer</b><small>another player commands Blue: start a match, or join theirs</small></button>
+      <button type="button" data-mode="multi"><b>Multiplayer</b><small>two to four players, each with a squad: start a match, or join one</small></button>
+    </div>
+    <div id="lobby" class="lobby" hidden>
+      <div id="lobbyInvite" class="match-info"></div>
+      <div id="lobbyList" class="seats"></div>
+      <div id="lobbyModes" class="game-modes">
+        <button type="button" data-game="ffa" aria-pressed="true"><b>Free for all</b><small>every squad for itself</small></button>
+        <button type="button" data-game="2v2" aria-pressed="false"><b>2 v 2</b><small>four players, two a side</small></button>
+      </div>
+      <p id="lobbyNote" class="load-state"></p>
+      <button id="readyBtn" class="big-btn" type="button">Ready</button>
+      <button id="goBtn" class="big-btn" type="button">Start game</button>
     </div>
     <button id="startBtn" type="button">Start</button>
     <button id="backBtn" class="link" type="button" hidden>Back</button>
     <form id="joinForm" class="join-form" hidden>
-      <label for="joinCode">Joining the other player's match instead? Their code:</label>
+      <label for="joinCode">Joining another player's match instead? Its code:</label>
       <span class="join-row"><input id="joinCode" maxlength="4" autocomplete="off" spellcheck="false" placeholder="KQFT"><button type="submit">Join</button></span>
     </form>
   </div>

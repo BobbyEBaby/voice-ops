@@ -388,5 +388,222 @@ class TestComputer(unittest.TestCase):
         self.assertEqual([at(m, 1, n) for n in battle.NAMES], start)
 
 
+def room(players=2, seed=1):
+    """A match server's match, in its lobby, with this many players there."""
+    m = Match(seed, seats=battle.MAX_SQUADS, lobby=True)
+    for t in range(players):
+        m.set_present(t, True, 0.0)
+    return m
+
+
+def bare(match):
+    """No cover (the corners round a cross stay as they are)."""
+    f = match.field
+    f.solid = bytearray(f.w * f.h)
+    for x0, y0, x1, y1 in f.void:
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                f.solid[y * f.w + x] = 1
+
+
+def started(players, mode="ffa", seed=1):
+    """A match server's match with this many players, all ready, started by the host; no cover."""
+    m = room(players, seed)
+    for t in range(1, players):
+        order(m, t, 0.0, {"kind": "ready", "on": True})
+    order(m, 0, 0.0, {"kind": "mode", "mode": mode})
+    order(m, 0, 0.0, {"kind": "start"})
+    bare(m)
+    return m
+
+
+def notes(match, team):
+    return [e.get("text") for e in match.outbox[team] if e.get("k") == "note"]
+
+
+def put(match, team, name, x, y):
+    s = match.soldier_of(team, name)
+    s.x, s.y, s.rx, s.ry = x, y, float(x), float(y)
+    return s
+
+
+class TestCross(unittest.TestCase):
+    def test_a_cross_with_a_zone_at_the_end_of_each_arm(self):
+        n, a = battle.CROSS, battle.CROSS_ARM // 2
+        for seed in range(6):
+            f = battle.Field(n, n, seed, 4)
+            self.assertTrue(f._all_reachable(), seed)
+            self.assertEqual(len(f.void), 4)
+            for x, y in ((0, 0), (n - 1, 0), (0, n - 1), (n - 1, n - 1), (n // 2 - a - 1, n // 2 - a - 1)):
+                self.assertTrue(f.solid[y * n + x], (seed, x, y))            # the corners are not ground
+            ground = n * n - sum((x1 - x0 + 1) * (y1 - y0 + 1) for x0, y0, x1, y1 in f.void)
+            self.assertEqual(ground, 2 * n * 2 * a - (2 * a) ** 2)
+            cover = sum(len(c["cells"]) for c in f.cover)
+            self.assertTrue(0.13 < cover / ground < 0.22, (seed, cover / ground))
+            self.assertEqual(f.facings, ["right", "left", "down", "up"])
+            self.assertEqual(len(f.starts), 4)
+            for x0, y0, x1, y1 in f.lzs:
+                for y in range(y0, y1 + 1):
+                    for x in range(x0, x1 + 1):
+                        self.assertTrue(f.inside(x, y) and not f.solid[y * n + x], (seed, x, y))
+            for m in f.marks:
+                self.assertFalse(f.solid[int(min(n - 1, m["y"])) * n + int(min(n - 1, m["x"]))] and any(
+                    x0 <= m["x"] <= x1 and y0 <= m["y"] <= y1 for x0, y0, x1, y1 in f.void))
+
+    def test_two_squads_keep_the_plain_battlefield(self):
+        f = battle.Field(battle.MAP_W, battle.MAP_H, 7)
+        self.assertEqual((f.void, len(f.starts), f.facings), ([], 2, ["right", "left"]))
+        self.assertEqual(f.msg()["void"], [])
+
+
+class TestLobby(unittest.TestCase):
+    def test_nothing_moves_in_the_lobby_and_the_host_starts_it_when_all_are_ready(self):
+        m = room(2)
+        st = m.state_for(1)
+        self.assertEqual((st["lobby"], st["ready"], st["present"]), (True, [False] * 4, [True, True, False, False]))
+        order(m, 0, 0.0, {"kind": "move", "dir": "right", "steps": 3, "who": ["alpha"]})
+        t = run(m, 2, 0.0)
+        self.assertEqual(at(m, 0, "alpha"), at(Match(1), 0, "alpha"))
+        order(m, 0, t, {"kind": "start"})
+        self.assertTrue(m.lobby)
+        self.assertIn("Not everyone is ready yet", notes(m, 0))
+        order(m, 1, t, {"kind": "start"})                          # only the host starts it
+        order(m, 1, t, {"kind": "mode", "mode": "2v2"})            # ... and picks the game
+        self.assertEqual((m.lobby, m.mode), (True, "ffa"))
+        order(m, 1, t, {"kind": "ready", "on": True})
+        self.assertEqual(m.state_for(0)["ready"], [False, True, False, False])
+        order(m, 0, t, {"kind": "start"})
+        st = m.state_for(0)
+        self.assertEqual((st["lobby"], st["active"], st["round"], st["score"]), (False, [0, 1], 1, [0, 0, 0, 0]))
+        self.assertEqual((m.field.w, m.field.h), (battle.MAP_W, battle.MAP_H))     # two players: the game as it was
+        self.assertEqual(m.field_msg()["teams"], [0, 1])
+        order(m, 0, t, {"kind": "move", "dir": "right", "steps": 3, "who": ["alpha"]})
+        bare(m)
+        run(m, 2, t)
+        self.assertEqual(at(m, 0, "alpha")[0], at(Match(1), 0, "alpha")[0] + 3)
+
+    def test_nobody_to_play_with_is_no_start(self):
+        m = room(1)
+        order(m, 0, 0.0, {"kind": "start"})
+        self.assertTrue(m.lobby)
+        self.assertIn("Nobody has joined yet", notes(m, 0))
+
+    def test_a_player_who_leaves_the_lobby_is_not_ready_when_back(self):
+        m = room(3)
+        order(m, 2, 0.0, {"kind": "ready", "on": True})
+        m.set_present(2, False, 1.0)
+        m.set_present(2, True, 2.0)
+        self.assertEqual(m.ready, [False] * 4)
+
+    def test_the_host_takes_it_back_to_the_lobby(self):
+        m = started(3)
+        order(m, 1, 1.0, {"kind": "lobby"})
+        self.assertFalse(m.lobby)
+        order(m, 0, 1.0, {"kind": "lobby"})
+        st = m.state_for(0)
+        self.assertEqual((st["lobby"], st["ready"], st["active"], st["score"]), (True, [False] * 4, [0, 1], [0] * 4))
+
+    def test_one_player_against_the_computer_skips_the_lobby(self):
+        m = room(1)
+        order(m, 0, 0.0, {"kind": "bots", "on": True})
+        self.assertEqual((m.lobby, m.bots, m.active), (False, [False, True, False, False], [0, 1]))
+        start = [at(m, 1, n) for n in battle.NAMES]
+        run(m, 40, 0.0)
+        self.assertNotEqual([at(m, 1, n) for n in battle.NAMES], start)
+        order(m, 0, 41.0, {"kind": "bots", "on": False})           # Multiplayer chosen instead: its lobby
+        self.assertEqual((m.lobby, m.bots), (True, [False] * 4))
+
+    def test_a_plain_match_has_no_lobby(self):
+        m = both_here()
+        order(m, 0, 0.0, {"kind": "lobby"})
+        order(m, 0, 0.0, {"kind": "start"})
+        st = m.state_for(0)
+        self.assertEqual((st["lobby"], st["score"], st["present"]), (False, [0, 0], [True, True]))
+
+
+class TestThreeAndFour(unittest.TestCase):
+    def test_three_players_land_on_a_cross(self):
+        m = started(3)
+        self.assertEqual((m.field.w, m.field.h, m.active), (battle.CROSS, battle.CROSS, [0, 1, 2]))
+        self.assertEqual(len(m.squad), 12)
+        self.assertEqual(m.field_msg()["teams"], [0, 1, 2])
+        green = m.soldier_of(2, "alpha")
+        self.assertEqual((green.facing, green.y < 3, abs(green.x - battle.CROSS // 2) < 2), ("down", True, True))
+        self.assertIsNone(m.soldier_of(3, "alpha"))
+        self.assertEqual(len(m.state_for(2)["sq"]), 12)
+        self.assertTrue(all(row[11] for row in m.state_for(2)["sq"] if row[0] == 2))      # its own squad's orders
+        self.assertFalse(any(row[11] for row in m.state_for(2)["sq"] if row[0] != 2))
+
+    def test_each_player_moves_only_their_own_squad(self):
+        m = started(4)
+        order(m, 3, 0.0, {"kind": "move", "dir": "up", "steps": 4, "who": ["alpha"]})
+        before = {(s.team, s.name): (s.x, s.y) for s in m.squad}
+        run(m, 3, 0.0)
+        moved = [k for k, v in before.items() if (m.soldier_of(*k).x, m.soldier_of(*k).y) != v]
+        self.assertEqual(moved, [(3, "alpha")])
+        self.assertEqual(at(m, 3, "alpha")[1], before[(3, "alpha")][1] - 4)
+
+    def test_free_for_all_goes_to_the_last_squad_standing(self):
+        m = started(3)
+        orange = m.soldier_of(0, "alpha")
+        for s in list(m.standing(1)):
+            m.kill(s, orange)
+        self.assertFalse(m.over)                                    # Green still stands
+        for s in list(m.standing(2)):
+            m.kill(s, orange)
+        st = m.state_for(1)
+        self.assertEqual((st["over"], st["winner"], st["winners"], st["score"]), (True, 0, [0], [1, 0, 0, 0]))
+
+    def test_a_shot_hits_any_other_squad_in_a_free_for_all(self):
+        m = started(3)
+        y = battle.CROSS // 2 + 3
+        put(m, 0, "alpha", 10, y)
+        put(m, 2, "alpha", 14, y)
+        order(m, 0, 0.0, {"kind": "shoot", "dir": "right", "shots": 1, "who": ["alpha"]})
+        run(m, 1, 0.0)
+        self.assertTrue(m.soldier_of(2, "alpha").down)
+
+    def test_two_against_two_needs_four_players(self):
+        m = room(3)
+        for t in (1, 2):
+            order(m, t, 0.0, {"kind": "ready", "on": True})
+        order(m, 0, 0.0, {"kind": "mode", "mode": "2v2"})
+        order(m, 0, 0.0, {"kind": "start"})
+        self.assertTrue(m.lobby)
+        self.assertIn("2 v 2 needs four players", notes(m, 0))
+
+    def test_two_against_two(self):
+        m = started(4, "2v2")
+        self.assertEqual((m.side, m.active, m.state_for(0)["mode"]), ([0, 1, 0, 1], [0, 1, 2, 3], "2v2"))
+        y = battle.CROSS // 2 + 3
+        put(m, 0, "alpha", 10, y)
+        green, blue = put(m, 2, "alpha", 12, y), put(m, 1, "alpha", 14, y)
+        order(m, 0, 0.0, {"kind": "shoot", "dir": "right", "shots": 1, "who": ["alpha"]})
+        run(m, 1, 0.0)
+        self.assertEqual((green.down, blue.down), (False, True))    # through its own side, into the other
+        for s in list(m.standing(1)) + list(m.standing(3)):
+            m.kill(s, green)
+        self.assertEqual((m.over, m.winners, m.score), (True, [0, 2], [1, 0, 1, 0]))
+
+    def test_a_side_with_one_squad_left_fights_on(self):
+        m = started(4, "2v2")
+        blue = m.soldier_of(1, "alpha")
+        for s in list(m.standing(0)):
+            m.kill(s, blue)
+        self.assertFalse(m.over)                                    # Green is still up for that side
+        for s in list(m.standing(2)):
+            m.kill(s, blue)
+        self.assertEqual((m.over, m.winners), (True, [1, 3]))
+
+    def test_the_next_round_is_on_a_cross_again_with_the_same_squads(self):
+        m = started(3)
+        orange = m.soldier_of(0, "alpha")
+        for t in (1, 2):
+            for s in list(m.standing(t)):
+                m.kill(s, orange)
+        run(m, battle.NEXT_ROUND_AFTER + 0.3, 0.0)
+        self.assertEqual((m.over, m.round, m.active, m.field.w, len(m.squad)), (False, 2, [0, 1, 2], battle.CROSS, 12))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
